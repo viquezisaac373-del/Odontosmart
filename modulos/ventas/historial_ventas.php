@@ -1,7 +1,5 @@
-<!-- historial_ventas.php -->
-<!-- Este codigo se encarga de mostrar el historial de ventas realizadas, ademas de generar un reporte visual de datos importantes relacionados a ventas -->
-
 <?php
+// Histórico y estadísticas de ventas.
 //Tablas utilizadas: ventas y usuarios
 
 session_start();
@@ -190,7 +188,7 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <td><?php echo $venta['id_venta']; ?></td>
                         <td><?php echo $venta['fecha_venta']; ?></td>
                         <td><?php echo $venta['id_cliente']; ?></td>
-                        <td><?php echo $venta['vendedor_nombre'] ?? 'Sistema'; ?></td>
+                        <td><?php echo htmlspecialchars((string)($venta['vendedor_nombre'] ?? 'Sistema'), ENT_QUOTES, 'UTF-8'); ?></td>
                         <td><?php echo ucfirst($venta['metodo_pago']); ?></td>
                         <td>₡<?php echo number_format($venta['total'], 2); ?></td>
                         <td>
@@ -220,7 +218,7 @@ $menos_vendidos = $conn->query($sql_bottom);
             <tbody>
                 <?php while ($row = $top_vendidos->fetch_assoc()): ?>
                 <tr>
-                    <td><?php echo $row['producto']; ?></td>
+                    <td><?php echo htmlspecialchars((string)$row['producto'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?php echo $row['total_vendido']; ?></td>
                 </tr>
                 <?php endwhile; ?>
@@ -240,7 +238,7 @@ $menos_vendidos = $conn->query($sql_bottom);
             <tbody>
                 <?php while ($row = $menos_vendidos->fetch_assoc()): ?>
                 <tr>
-                    <td><?php echo $row['producto']; ?></td>
+                    <td><?php echo htmlspecialchars((string)$row['producto'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?php echo $row['total_vendido']; ?></td>
                 </tr>
                 <?php endwhile; ?>
