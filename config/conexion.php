@@ -1,15 +1,16 @@
 <?php
-// conexion.php
-$host = "localhost";
-$user = "root";
-$password = ""; // Cambiar por si es necesario
-$dbname = "odontosmart_db";
+// Configuración local compatible con Laragon y variables de entorno en despliegue.
+$host = getenv('ODONTOSMART_DB_HOST') ?: 'localhost';
+$user = getenv('ODONTOSMART_DB_USER') ?: 'root';
+$passwordEnv = getenv('ODONTOSMART_DB_PASSWORD');
+$password = $passwordEnv === false ? '' : $passwordEnv;
+$dbname = getenv('ODONTOSMART_DB_NAME') ?: 'odontosmart_db';
 
-$conn = new mysqli($host, $user, $password, $dbname);
-
-// Si la conexión falla, mostramos una alerta y no permitimos continuar
-if ($conn->connect_error) {
-    require_once __DIR__ . '/alerts.php';
-    stopWithAlert('Error de conexión: ' . $conn->connect_error, 'Error de conexión', 'error');
+try {
+    $conn = new mysqli($host, $user, $password, $dbname);
+    $conn->set_charset('utf8mb4');
+} catch (Throwable $e) {
+    error_log('OdontoSmart: error de conexión MySQL: ' . $e->getMessage());
+    http_response_code(503);
+    exit('No se pudo conectar con la base de datos. Verifique la configuración.');
 }
-?>
