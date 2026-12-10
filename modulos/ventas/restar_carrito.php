@@ -1,82 +1,62 @@
 <?php
 session_start();
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 require_once __DIR__ . '/../../config/alerts.php';
 
-try {
-    // Verifica que se haya recibido el id_detalle y el id_carrito
-    if (!isset($_POST['id_detalle']) || !isset($_POST['id_carrito'])) {
-        stopWithAlert('Datos incompletos', 'Datos incompletos', 'error');
-    }
-
-    $id_detalle = $_POST['id_detalle'];
-    $id_carrito = $_POST['id_carrito'];
-
-
-// Consulta si la cantidad del producto es mayor a 1
-$sql = "SELECT cantidad FROM carrito_detalle WHERE id_detalle = ?";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $id_detalle);
-$stmt->execute();
-$result = $stmt->get_result();
-
-if ($result->num_rows === 0) {
-    stopWithAlert('Producto no encontrado', 'Producto', 'error');
+if (!isset($_SESSION['user']['id_usuario']) ||
+    !in_array($_SESSION['user']['role'] ?? '', ['Cliente', 'Administrador'], true)) {
+    http_response_code(403);
+    exit('Acceso no autorizado.');
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
+    !validate_csrf_token($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    exit('Solicitud no autorizada.');
 }
 
-$row = $result->fetch_assoc();
-$cantidad = $row['cantidad'];
-$stmt->close();
+$idUsuario = (int) $_SESSION['user']['id_usuario'];
+$idDetalle = filter_var($_POST['id_detalle'] ?? null, FILTER_VALIDATE_INT);
+$idCarrito = filter_var($_POST['id_carrito'] ?? null, FILTER_VALIDATE_INT);
+if (!$idDetalle || !$idCarrito || $idDetalle < 1 || $idCarrito < 1) {
+    stopWithAlert('Producto inválido.', 'Carrito', 'error');
+}
 
-// Si la cantidad es mayor a 1, resta uno
-if ($cantidad > 1) {
-    $sql_update = "UPDATE carrito_detalle SET cantidad = cantidad - 1 WHERE id_detalle = ?";
-    $stmt2 = $conn->prepare($sql_update);
-    $stmt2->bind_param("i", $id_detalle);
-    $stmt2->execute();
-    $stmt2->close();
-    } else {
-        // Si la cantidad es 1, elimina la fila del detalle
-        $sql_delete = "DELETE FROM carrito_detalle WHERE id_detalle = ?";
-        $stmt3 = $conn->prepare($sql_delete);
-        $stmt3->bind_param("i", $id_detalle);
-        $stmt3->execute();
-        $stmt3->close();
+try {
+    $conn->begin_transaction();
+
+    // El artículo debe pertenecer al carrito del usuario autenticado.
+    $consulta = $conn->prepare('
+        SELECT cd.cantidad
+        FROM carrito_detalle cd
+        INNER JOIN carrito c ON c.id_carrito = cd.id_carrito
+        WHERE cd.id_detalle = ? AND cd.id_carrito = ? AND c.id_usuario = ?
+        FOR UPDATE
+    ');
+    $consulta->bind_param('iii', $idDetalle, $idCarrito, $idUsuario);
+    $consulta->execute();
+    $registro = $consulta->get_result()->fetch_assoc();
+    $consulta->close();
+    if (!$registro) {
+        $conn->rollback();
+        http_response_code(403);
+        exit('No tiene autorización para modificar este carrito.');
     }
 
-    // Redirige de vuelta al carrito después de la operación
-    header("Location: carrito.php");
+    if ((int) $registro['cantidad'] > 1) {
+        $stmt = $conn->prepare('UPDATE carrito_detalle SET cantidad = cantidad - 1 WHERE id_detalle = ? AND id_carrito = ?');
+    } else {
+        $stmt = $conn->prepare('DELETE FROM carrito_detalle WHERE id_detalle = ? AND id_carrito = ?');
+    }
+    $stmt->bind_param('ii', $idDetalle, $idCarrito);
+    $stmt->execute();
+    $stmt->close();
+    $conn->commit();
+
+    header('Location: carrito.php');
     exit;
 } catch (Throwable $e) {
-    try {
-        if (isset($conn) && $conn instanceof mysqli) {
-            if (isset($conn) && $conn instanceof mysqli && method_exists($conn, 'in_transaction') && $conn->in_transaction()) {
-                try { $conn->rollback(); } catch (Throwable $__ignore) {}
-            }
-        }
-    } catch (Throwable $__ignored) {}
-
-    try {
-        if (isset($conn)) { @$conn->close(); }
-        include_once ('../../config/conexion.php');
-
-        $id_usuario_log = $_SESSION['user']['id_usuario'] ?? null;
-        $accion = 'CART_SUBTRACT_ERROR';
-        $modulo = 'modulos/ventas/restar_carrito';
-        $ip = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-        $detalles = 'Error técnico: ' . $e->getMessage();
-
-        $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-        if ($stmtLog) {
-            $stmtLog->bind_param("isssss", $id_usuario_log, $accion, $modulo, $ip, $user_agent, $detalles);
-            $stmtLog->execute();
-            $stmtLog->close();
-        }
-        if (isset($conn)) { @$conn->close(); }
-    } catch (Throwable $logError) {
-        error_log("Fallo al escribir en bitácora (restar_carrito.php): " . $logError->getMessage());
-    }
-
-    stopWithAlert('Error al actualizar el carrito.', 'Error', 'error');
+    try { $conn->rollback(); } catch (Throwable $ignored) {}
+    error_log('Error al actualizar carrito: ' . $e->getMessage());
+    stopWithAlert('No se pudo actualizar el carrito.', 'Error', 'error');
 }
