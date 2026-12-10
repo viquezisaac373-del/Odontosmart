@@ -2,6 +2,19 @@
 session_start();
 require '../../config/conexion.php';
 require_once __DIR__ . '/../../config/alerts.php';
+if (!isset($_SESSION['user']['id_usuario'])) {
+    header('Location: ../../auth/iniciar_sesion.php');
+    exit;
+}
+$rolFactura = $_SESSION['user']['role'] ?? '';
+if (!in_array($rolFactura, ['Administrador', 'Cliente'], true)) {
+    http_response_code(403);
+    exit('Acceso no autorizado.');
+}
+function facturaEsc($value): string {
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
 
 // Inicializar variables
 $venta = null;
@@ -35,11 +48,13 @@ try {
         FROM ventas v
         INNER JOIN clientes c ON v.id_cliente = c.id_cliente
         INNER JOIN usuarios uc ON c.id_usuario = uc.id_usuario
-        WHERE v.id_venta = ?
+        WHERE v.id_venta = ? AND (v.id_usuario = ? OR ? = 1)
     ";
 
     $stmt = $conn->prepare($sql_venta);
-    $stmt->bind_param("i", $id_venta);
+    $idSesionFactura = (int)$_SESSION['user']['id_usuario'];
+    $esAdminFactura = $rolFactura === 'Administrador' ? 1 : 0;
+    $stmt->bind_param("iii", $id_venta, $idSesionFactura, $esAdminFactura);
     $stmt->execute();
     $venta = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -157,10 +172,10 @@ try {
 
     <h1>Factura #<?php echo $venta['id_venta']; ?></h1>
     <p><strong>Fecha:</strong> <?php echo $venta['fecha_venta']; ?></p>
-    <p><strong>Cliente:</strong> <?php echo $venta['cliente_nombre']; ?></p>
-    <p><strong>Teléfono:</strong> <?php echo $venta['cliente_telefono']; ?> |
-       <strong>Correo:</strong> <?php echo $venta['cliente_correo']; ?></p>
-    <p><strong>Método de pago:</strong> <?php echo $venta['metodo_pago']; ?></p>
+    <p><strong>Cliente:</strong> <?php echo facturaEsc($venta['cliente_nombre']); ?></p>
+    <p><strong>Teléfono:</strong> <?php echo facturaEsc($venta['cliente_telefono']); ?> |
+       <strong>Correo:</strong> <?php echo facturaEsc($venta['cliente_correo']); ?></p>
+    <p><strong>Método de pago:</strong> <?php echo facturaEsc($venta['metodo_pago']); ?></p>
 
     <table>
         <thead>
@@ -175,7 +190,7 @@ try {
         <tbody>
         <?php foreach ($productos as $p): ?>
             <tr>
-                <td><?php echo $p['nombre']; ?></td>
+                <td><?php echo facturaEsc($p['nombre']); ?></td>
                 <td><?php echo $p['cantidad']; ?></td>
                 <td>₡<?php echo number_format($p['precio_unitario'], 2); ?></td>
                 <td>
