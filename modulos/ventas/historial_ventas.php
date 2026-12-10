@@ -113,11 +113,7 @@ $menos_vendidos = $conn->query($sql_bottom);
     
 </head>
 <body>
-    <div class="sidebar">
-    <!-- Logo inferior del menú -->
     <?php include('../../views/sidebar.php'); ?>
-    <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-</div>
 
     <div class="content">
         <h1 style="color: #69B7BF;">Historial de Ventas</h1>
