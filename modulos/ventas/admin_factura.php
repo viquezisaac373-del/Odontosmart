@@ -2,6 +2,18 @@
 session_start();
 require '../../config/conexion.php';
 require_once __DIR__ . '/../../config/alerts.php';
+if (!isset($_SESSION['user']['id_usuario'])) {
+    header('Location: ../../auth/iniciar_sesion.php');
+    exit;
+}
+if (!in_array($_SESSION['user']['role'] ?? '', ['Administrador', 'Recepcionista'], true)) {
+    http_response_code(403);
+    exit('Acceso no autorizado.');
+}
+function facturaAdminEsc($value): string {
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
 
 // Inicializar variables
 $venta = null;
@@ -155,10 +167,10 @@ try {
 
     <h1>Factura #<?php echo $venta['id_venta']; ?></h1>
     <p><strong>Fecha:</strong> <?php echo $venta['fecha_venta']; ?></p>
-    <p><strong>Cliente:</strong> <?php echo $venta['cliente_nombre']; ?></p>
-    <p><strong>Teléfono:</strong> <?php echo $venta['cliente_telefono']; ?> |
-       <strong>Correo:</strong> <?php echo $venta['cliente_correo']; ?></p>
-    <p><strong>Método de pago:</strong> <?php echo $venta['metodo_pago']; ?></p>
+    <p><strong>Cliente:</strong> <?php echo facturaAdminEsc($venta['cliente_nombre']); ?></p>
+    <p><strong>Teléfono:</strong> <?php echo facturaAdminEsc($venta['cliente_telefono']); ?> |
+       <strong>Correo:</strong> <?php echo facturaAdminEsc($venta['cliente_correo']); ?></p>
+    <p><strong>Método de pago:</strong> <?php echo facturaAdminEsc($venta['metodo_pago']); ?></p>
 
     <table>
         <thead>
@@ -173,7 +185,7 @@ try {
         <tbody>
         <?php foreach ($productos as $p): ?>
             <tr>
-                <td><?php echo $p['nombre']; ?></td>
+                <td><?php echo facturaAdminEsc($p['nombre']); ?></td>
                 <td><?php echo $p['cantidad']; ?></td>
                 <td>₡<?php echo number_format($p['precio_unitario'], 2); ?></td>
                 <td>
@@ -196,7 +208,7 @@ try {
                 <td colspan="3" style="text-align:right; color:#155724;">
                     <strong>Descuentos aplicados:</strong>
                     <?php foreach ($promociones as $promo): ?>
-                        <br><small><?php echo $promo['nombre_promocion']; ?> 
+                        <br><small><?php echo facturaAdminEsc($promo['nombre_promocion']); ?> 
                         (<?php 
                             if ($promo['tipo_descuento'] == 'porcentaje') {
                                 echo $promo['valor_descuento'] . '%';
