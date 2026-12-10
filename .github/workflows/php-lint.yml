@@ -46,6 +46,8 @@ jobs:
         run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/odontosmart_db.sql
       - name: Apply unique appointment-slot migration
         run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/migraciones/2026_12_10_citas_unicas.sql
+      - name: Apply unique product-name migration
+        run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/migraciones/2026_12_10_productos_unicos.sql
       - name: Check required tables and views
         run: |
           mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db \
