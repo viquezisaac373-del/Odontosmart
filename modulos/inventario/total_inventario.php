@@ -13,9 +13,13 @@ if (!in_array($rol, $rolesPermitidos)) {
     exit;
 }
 
+function escaparInventario($dato): string {
+    return htmlspecialchars((string)($dato ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
 // Muestra la tabla de productos por categoría
 function mostrarCategoria($conn, $categoriaNombre) {
-    echo "<div class='categoria-titulo'> $categoriaNombre</div>";
+    echo "<div class='categoria-titulo'> " . escaparInventario($categoriaNombre) . "</div>";
     $sql = "SELECT   p.id_producto, p.nombre, p.descripcion, p.unidad,
                      p.id_categoria, p.precio, p.costo_unidad, p.stock_total,
                      p.stock_minimo, p.fecha_creacion, p.actualizado_en,
@@ -43,6 +47,7 @@ function mostrarCategoria($conn, $categoriaNombre) {
                         <th>Stock Mínimo</th>
                         <th>Stock Actual</th>
                         <th>Categoría</th>
+                        <th>Caducidad</th>
                         <th>Costo</th>
                     </tr>
                 </thead>
@@ -50,18 +55,19 @@ function mostrarCategoria($conn, $categoriaNombre) {
         while ($row = $result->fetch_assoc()) {
             // Valida el stock de cada producto
             if ($row['stock_total'] <= $row['stock_minimo']) {
-                $productosAgotados[] = $row['nombre'];
+                $productosAgotados[] = escaparInventario($row['nombre']);
             }
 
             echo "<tr>
                     <td>{$row['id_producto']}</td>
-                    <td><strong>{$row['nombre']}</strong></td>
-                    <td>{$row['descripcion']}</td>
-                    <td>{$row['unidad']}</td>
+                    <td><strong>" . escaparInventario($row['nombre']) . "</strong></td>
+                    <td>" . escaparInventario($row['descripcion']) . "</td>
+                    <td>" . escaparInventario($row['unidad']) . "</td>
                     <td>₡" . number_format($row['precio'], 2) . "</td>
                     <td>{$row['stock_minimo']}</td>
                     <td>{$row['stock_total']}</td>
-                    <td>{$row['categoria']}</td>
+                    <td>" . escaparInventario($row['categoria']) . "</td>
+                    <td>" . escaparInventario($row['fecha_caducidad'] ?? 'Sin fecha') . "</td>
                     <td>₡" . number_format($row['costo_unidad'], 2) . "</td>
                   </tr>";
         }
