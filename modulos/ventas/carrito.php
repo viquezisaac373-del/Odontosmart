@@ -308,11 +308,7 @@ $stmt2->close();
 </head>
 
 <body>
-
-    <div class="sidebar">
-        <?php include('../../views/sidebar.php'); ?>
-        <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-    </div>
+    <?php include('../../views/sidebar.php'); ?>
 
     <div class="content">
         <div class="seccion">
