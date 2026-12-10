@@ -184,6 +184,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     $stmtId->close();
 
                     if ($id_producto <= 0) {
+                        $conn->rollback();
                         $mensaje = "Error: el producto se creó, pero no se pudo obtener el id del producto.";
                     } else {
 
@@ -201,7 +202,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         $mensaje = "El producto fue agregado correctamente.";
                     }
 
-                $conn->rollback();
                 } elseif ($resultado === 'DUPLICADO') {
                     $conn->rollback();
                     $mensaje = "Error: ya existe un producto con ese nombre en la misma categoría.";
