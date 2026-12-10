@@ -18,6 +18,7 @@ if (!in_array($rol, $rolesPermitidos, true)) {
 // Incluye la conexión y funciones auxiliares
 require_once '../../config/conexion.php';
 require_once __DIR__ . '/../../config/alerts.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
 $idUsuarioSesion = intval($_SESSION['user']['id_usuario'] ?? 0);
 if ($idUsuarioSesion <= 0) {
@@ -60,6 +61,10 @@ function limpiarInt($v): int {
 
 // Procesar acciones POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!validate_csrf_token($_POST['csrf_token'] ?? '')) {
+        http_response_code(403);
+        exit('Solicitud de cita inválida.');
+    }
     $accion      = $_POST['accion'] ?? '';
     $id_cita     = limpiarInt($_POST['id_cita'] ?? 0);
     $resultado   = null; // para el OUT del SP
@@ -67,6 +72,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($id_cita <= 0) {
         $mensaje_error = 'Cita inválida.';
     } else {
+        // Validar en servidor propiedad y transición antes de modificar una cita.
+        $sqlAut = "
+            SELECT c.estado, ac.hora_llegada, ac.hora_inicio_atencion, ac.hora_fin_atencion
+            FROM citas c
+            LEFT JOIN atencion_cita ac ON ac.id_cita = c.id_cita
+            WHERE c.id_cita = ?" . ($idRolSesion === 2 ? " AND c.id_odontologo = ?" : "") . " LIMIT 1";
+        $stmtAut = $conn->prepare($sqlAut);
+        if ($idRolSesion === 2) {
+            $stmtAut->bind_param("ii", $id_cita, $idOdontologoSesion);
+        } else {
+            $stmtAut->bind_param("i", $id_cita);
+        }
+        $stmtAut->execute();
+        $citaAut = $stmtAut->get_result()->fetch_assoc();
+        $stmtAut->close();
+
+        $permitida = in_array($accion, [
+            'registrar_llegada', 'iniciar_atencion', 'finalizar_atencion',
+            'guardar_atencion', 'cancelar_cita'
+        ], true);
+        if (!$citaAut || !$permitida ||
+            in_array($citaAut['estado'], ['cancelada', 'atendida'], true) ||
+            ($accion === 'registrar_llegada' && !empty($citaAut['hora_llegada'])) ||
+            ($accion === 'iniciar_atencion' && (empty($citaAut['hora_llegada']) || !empty($citaAut['hora_inicio_atencion']))) ||
+            ($accion === 'finalizar_atencion' && (empty($citaAut['hora_inicio_atencion']) || !empty($citaAut['hora_fin_atencion']))) ||
+            ($accion === 'guardar_atencion' && empty($citaAut['hora_inicio_atencion']))
+        ) {
+            http_response_code(403);
+            exit('Operación no permitida para esta cita o su estado actual.');
+        }
 
         // Verificar si ya existe fila en atencion_cita
         $sqlBuscaAt = "SELECT id_atencion FROM atencion_cita WHERE id_cita = ? LIMIT 1";
@@ -447,6 +482,7 @@ if (isset($_GET['id_cita'])) {
                                 <?php if ($c['estado'] !== 'cancelada' && $c['estado'] !== 'atendida'): ?>
                                     <?php if (empty($c['hora_llegada'])): ?>
                                         <form method="post" style="display:inline;">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                                             <input type="hidden" name="accion" value="registrar_llegada">
                                             <input type="hidden" name="id_cita" value="<?php echo $c['id_cita']; ?>">
                                             <button type="submit" class="btn btn-llegada">Registrar llegada</button>
@@ -455,6 +491,7 @@ if (isset($_GET['id_cita'])) {
 
                                     <?php if (!empty($c['hora_llegada']) && empty($c['hora_inicio_atencion'])): ?>
                                         <form method="post" style="display:inline;">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                                             <input type="hidden" name="accion" value="iniciar_atencion">
                                             <input type="hidden" name="id_cita" value="<?php echo $c['id_cita']; ?>">
                                             <button type="submit" class="btn btn-inicio">Iniciar atención</button>
@@ -463,6 +500,7 @@ if (isset($_GET['id_cita'])) {
 
                                     <?php if (!empty($c['hora_inicio_atencion']) && empty($c['hora_fin_atencion'])): ?>
                                         <form method="post" style="display:inline;">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                                             <input type="hidden" name="accion" value="finalizar_atencion">
                                             <input type="hidden" name="id_cita" value="<?php echo $c['id_cita']; ?>">
                                             <button type="submit" class="btn btn-fin">Finalizar atención</button>
@@ -474,6 +512,7 @@ if (isset($_GET['id_cita'])) {
                                     </a>
 
                                     <form method="post" style="display:inline;" onsubmit="return OdontoDialog.confirmarFormulario(event, this, '¿Seguro que desea cancelar esta cita?');">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                                         <input type="hidden" name="accion" value="cancelar_cita">
                                         <input type="hidden" name="id_cita" value="<?php echo $c['id_cita']; ?>">
                                         <button type="submit" class="btn btn-cancelar">Cancelar</button>
@@ -527,6 +566,7 @@ if (isset($_GET['id_cita'])) {
                 </p>
             <?php else: ?>
             <form method="post" action="gestion_citas.php">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="accion" value="guardar_atencion">
                 <input type="hidden" name="id_cita" value="<?php echo $detalle_cita['id_cita']; ?>">
 
