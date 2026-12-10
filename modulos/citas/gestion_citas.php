@@ -326,10 +326,19 @@ if (isset($_GET['id_cita'])) {
             LEFT JOIN atencion_cita ac
                 ON ac.id_cita = c.id_cita
             WHERE c.id_cita = ?
-            LIMIT 1
         ";
+        // Un médico solo puede abrir las observaciones de sus propias citas.
+        if ($idRolSesion === 2) {
+            $sqlDet .= " AND c.id_odontologo = ?";
+        }
+        $sqlDet .= " LIMIT 1";
+
         $stmtDet = $conn->prepare($sqlDet);
-        $stmtDet->bind_param("i", $id_det);
+        if ($idRolSesion === 2) {
+            $stmtDet->bind_param("ii", $id_det, $idOdontologoSesion);
+        } else {
+            $stmtDet->bind_param("i", $id_det);
+        }
         $stmtDet->execute();
         $detalle_cita = $stmtDet->get_result()->fetch_assoc();
         $stmtDet->close();
@@ -474,6 +483,7 @@ if (isset($_GET['id_cita'])) {
                                         <span style="color:#dc3545;">Cancelada</span>
                                     <?php else: ?>
                                         <span style="color:#28a745;">Atendida</span>
+                                        <a href="gestion_citas.php?id_cita=<?php echo (int) $c['id_cita']; ?>" class="btn btn-atender">Ver resultado</a>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </td>
@@ -509,6 +519,13 @@ if (isset($_GET['id_cita'])) {
                 <p><strong>Fin de atención:</strong> <?php echo $detalle_cita['hora_fin_atencion']; ?></p>
             <?php endif; ?>
 
+            <?php if ($detalle_cita['estado'] === 'atendida'): ?>
+                <h4>Resultado de la atención</h4>
+                <p style="white-space: pre-wrap;"><?php echo htmlspecialchars($detalle_cita['observaciones'] ?: 'No se registraron observaciones.'); ?></p>
+                <p><strong>Requiere programación de cita de control:</strong>
+                    <?php echo !empty($detalle_cita['requiere_control']) ? 'Sí' : 'No'; ?>
+                </p>
+            <?php else: ?>
             <form method="post" action="gestion_citas.php">
                 <input type="hidden" name="accion" value="guardar_atencion">
                 <input type="hidden" name="id_cita" value="<?php echo $detalle_cita['id_cita']; ?>">
@@ -530,6 +547,7 @@ if (isset($_GET['id_cita'])) {
 
                 <button type="submit" class="btn btn-atender">Guardar atención</button>
             </form>
+            <?php endif; ?>
         </div>
         <?php endif; ?>
     </div>
