@@ -1,0 +1,9 @@
+# Impide acceso HTTP al volcado de demostración y los archivos SQL.
+# La importación desde phpMyAdmin sigue siendo posible usando el archivo local.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Deny from all
+</IfModule>
+Options -Indexes
