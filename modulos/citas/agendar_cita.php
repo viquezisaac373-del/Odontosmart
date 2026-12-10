@@ -326,10 +326,7 @@ if ($stmtCitas) {
     <link rel="stylesheet" href="/odontosmart/assets/css/agendar_cita.css">
 </head>
 <body>
-    <div class="sidebar">
-        <?php include('../../views/sidebar.php'); ?>
-        <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-    </div>
+    <?php include('../../views/sidebar.php'); ?>
 
     <div class="content">
         <h1 style="color: #69B7BF;">Agendar Cita - OdontoSmart</h1>
@@ -432,7 +429,7 @@ if ($stmtCitas) {
                                         <a 
                                             href="agendar_cita.php?accion=cancelar&id_cita=<?php echo $cita['id_cita']; ?>" 
                                             class="btn-eliminar"
-                                            onclick="return confirmarCancelacion();"
+                                            onclick="return OdontoDialog.confirmarEnlace(event, this, 'Si elimina esta cita, podrá reagendar otra desde Agendar cita. ¿Desea continuar?');"
                                         >
                                             Eliminar cita
                                         </a>
@@ -448,12 +445,6 @@ if ($stmtCitas) {
         </div>
     </div>
 
-    <script>
-        function confirmarCancelacion() {
-            return confirm(
-                'Si elimina esta cita, podrá reagendar otra volviendo a la opción "Agendar cita".\n\n¿Desea continuar?'
-            );
-        }
-    </script>
+
 </body>
 </html>
