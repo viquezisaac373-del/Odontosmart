@@ -2,8 +2,8 @@
 
 // Permite agregar productos al inventario para usuarios autorizados
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
+ini_set('display_errors', 0);
+ini_set('display_startup_errors', 0);
 error_reporting(E_ALL);
 
 // Configura mysqli para lanzar excepciones
@@ -11,6 +11,7 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 session_start();
 include('../../config/conexion.php');
+require_once __DIR__ . '/../../config/csrf.php';
 
 $rol = $_SESSION['user']['role'] ?? null;
 $rolesPermitidos = ['Administrador', 'Médico', 'Recepcionista'];
@@ -26,6 +27,10 @@ $mensaje = "";
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     try {
+        if (!validate_csrf_token($_POST['csrf_token'] ?? '')) {
+            http_response_code(403);
+            exit('Solicitud inválida.');
+        }
 
         // Recupera los datos del formulario
         $nombre          = trim($_POST["nombre"] ?? '');
@@ -41,7 +46,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         // Datos del lote (se guarda con la misma cantidad del stock inicial)
         $cantidad_lote = $stock_total;
         $fecha_lote    = $fecha_caducidad; // puede ser null
-        $numero_lote   = (int)($_POST['numero_lote'] ?? 0);
+        $numero_lote   = trim((string)($_POST['numero_lote'] ?? ''));
 
         // Validaciones básicas de los datos
         if ($nombre === '') {
@@ -58,6 +63,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $mensaje = "Error: el stock mínimo no puede ser negativo.";
         } elseif ($costo_unidad <= 0) {
             $mensaje = "Error: el costo por unidad debe ser mayor a 0.";
+        } elseif ($numero_lote === '' || mb_strlen($numero_lote) > 50) {
+            $mensaje = "Error: ingrese un número de lote válido (máximo 50 caracteres).";
+        } elseif (empty($fecha_caducidad)) {
+            $mensaje = "Error: la fecha de caducidad es obligatoria para el registro del lote.";
         }
 
         // Validar fecha (solo si viene)
@@ -152,7 +161,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 call_user_func_array([$stmt, 'bind_param'], $params);
 
-                // Ejecutar SP (si falla, lanza excepción)
+                // La creación del producto y del lote deben confirmarse juntos.
+                $conn->begin_transaction();
                 $stmt->execute();
                 $stmt->close();
                 $conn->next_result();
@@ -164,9 +174,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 if ($resultado === 'OK') {
 
-                    // Si el SP no devuelve el id, se usa MAX como está en tu versión
-                    $res2 = $conn->query("SELECT MAX(id_producto) AS id FROM productos");
-                    $id_producto = (int)($res2->fetch_assoc()['id'] ?? 0);
+                    // Identificar inequívocamente el producto recién creado por su nombre/categoría.
+                    // No utilizar MAX(id_producto), que puede devolver el de otra inserción.
+                    $stmtId = $conn->prepare("SELECT id_producto FROM productos WHERE nombre = ? AND id_categoria = ? ORDER BY id_producto DESC LIMIT 1");
+                    $stmtId->bind_param("si", $nombre, $id_categoria);
+                    $stmtId->execute();
+                    $rowId = $stmtId->get_result()->fetch_assoc();
+                    $id_producto = (int)($rowId['id_producto'] ?? 0);
+                    $stmtId->close();
 
                     if ($id_producto <= 0) {
                         $mensaje = "Error: el producto se creó, pero no se pudo obtener el id del producto.";
@@ -178,24 +193,30 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                             VALUES (?, ?, ?, ?)
                         ");
 
-                        $stmt2->bind_param("iiis", $id_producto, $cantidad_lote, $numero_lote, $fecha_lote);
+                        $stmt2->bind_param("iiss", $id_producto, $cantidad_lote, $numero_lote, $fecha_lote);
                         $stmt2->execute();
                         $stmt2->close();
+                        $conn->commit();
 
                         $mensaje = "El producto fue agregado correctamente.";
                     }
 
+                $conn->rollback();
                 } elseif ($resultado === 'DUPLICADO') {
+                    $conn->rollback();
                     $mensaje = "Error: ya existe un producto con ese nombre en la misma categoría.";
                 } elseif ($resultado === 'CADUCADO') {
+                    $conn->rollback();
                     $mensaje = "Error: la fecha de caducidad no puede estar en el pasado.";
                 } else {
+                    $conn->rollback();
                     $mensaje = "Error inesperado al agregar el producto.";
                 }
             }
         }
 
     } catch (Throwable $e) {
+        try { $conn->rollback(); } catch (Throwable $ignored) {}
 
         // Registrar en bitácora si algo falló
         try {
@@ -251,6 +272,7 @@ $categorias = $conn->query("SELECT id_categoria, nombre FROM categoria_productos
 
         <div class="form-container">
             <form method="POST" action="">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="form-group">
                     <label class="required">Nombre del producto:</label>
                     <input type="text" name="nombre" placeholder="Ej: Anestesia Lidocaína 2%" required>
@@ -316,7 +338,7 @@ $categorias = $conn->query("SELECT id_categoria, nombre FROM categoria_productos
 
                 <div class="form-group">
                     <label class="required">Número de lote:</label>
-                    <input type="number" step="1" name="numero_lote" placeholder="0" min="0" required>
+                    <input type="text" name="numero_lote" maxlength="50" placeholder="Ej: LOT-2026-001" required>
                     <div class="form-hint">Ingrese el número de lote del producto</div>
                 </div>
 
