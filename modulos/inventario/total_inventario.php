@@ -99,12 +99,7 @@ $inventario_error = false;
     <link rel="stylesheet" href="../../assets/css/total_inventario.css">
 </head>
 <body>
-    <div class="sidebar">
     <?php include('../../views/sidebar.php'); ?>
-
-    <!-- Logo inferior del menú -->
-    <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-</div>
 
     <div class="content">
         <div class="seccion">
