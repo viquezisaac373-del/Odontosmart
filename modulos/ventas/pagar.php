@@ -34,12 +34,7 @@ $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
 </head>
 
 <body>
-
-    <!-- Menú lateral -->
-    <div class="sidebar">
-        <?php include('../../views/sidebar.php'); ?>
-         <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-    </div>
+    <?php include('../../views/sidebar.php'); ?>
 
     <div class="content">
 
