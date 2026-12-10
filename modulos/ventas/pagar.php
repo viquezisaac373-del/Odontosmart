@@ -14,6 +14,7 @@ if (!in_array($rol, $rolesPermitidos)) {
 }
 
 $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
+require_once __DIR__ . '/../../config/csrf.php';
 ?>
 
 <!DOCTYPE html>
@@ -40,9 +41,10 @@ $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
 
         <div class="seccion">
             <h1 style="color: #69B7BF;">Pago con tarjeta</h1>
-            <p>Ingrese los datos de su tarjeta para procesar el pago.</p>
+            <p><strong>Pago simulado para demostración.</strong> No ingresés datos de una tarjeta bancaria real.</p>
 
             <form action="procesar_pago.php" method="POST">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <!-- Nombre del titular -->
                 <div class="form-group">
