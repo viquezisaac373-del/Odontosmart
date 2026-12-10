@@ -1,6 +1,7 @@
 <?php
 session_start();
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/alerts.php';
 
 // Verifica que el usuario haya iniciado sesión
 if (!isset($_SESSION['user']['id_usuario'])) {
@@ -188,24 +189,15 @@ if (!isset($_POST['cvv']) || !preg_match('/^[0-9]{3}$/', $_POST['cvv'])) {
 }
 
 if (!$nombre_titular || !$numero_tarjeta || !$vencimiento) {
-    echo "<script>alert('Error: Datos de tarjeta incompletos.'); window.history.back();</script>";
-    exit;
+    stopWithAlert('Los datos de la tarjeta están incompletos.', 'Datos incompletos', 'error');
 }
 
 // Normaliza el formato de la fecha de vencimiento
 $vencimiento = trim($vencimiento);
 
-// Valida que la fecha de vencimiento tenga el formato correcto
-if (!preg_match("/^\d{4}-(0[1-9]|1[0-2])$/", $vencimiento)) {
-    echo "<script>
-        Swal.fire({
-            icon: 'error',
-            title: 'Formato inválido',
-            text: 'Seleccione una fecha válida de vencimiento.',
-            confirmButtonColor: '#3085d6'
-        }).then(() => { window.history.back(); });
-    </script>";
-    exit;
+// Valida el formato de la fecha
+if (!preg_match("/^\\d{4}-(0[1-9]|1[0-2])$/", $vencimiento)) {
+    stopWithAlert('Seleccione una fecha válida de vencimiento.', 'Formato inválido', 'error');
 }
 
 // Separa el año y el mes de la fecha de vencimiento
