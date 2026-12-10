@@ -5,6 +5,7 @@
 
 session_start();
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
 /* Validación de rol */
 $rol = $_SESSION['user']['role'] ?? null;
@@ -253,6 +254,7 @@ function mostrarCarrito($conn, $id_usuario) {
                 <form action='restar_carrito.php' method='POST' style='display:inline;'>
                    <input type='hidden' name='id_detalle' value='{$row['id_detalle']}'>
                    <input type='hidden' name='id_carrito' value='{$id_carrito}'>
+                   <input type='hidden' name='csrf_token' value='" . htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') . "'>
 
                    <button type='submit' 
                        style='background:#dc3545;color:white;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-weight:bold;'>
