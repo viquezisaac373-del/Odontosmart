@@ -349,9 +349,7 @@ if (isset($_GET['id_cita'])) {
     
 </head>
 <body>
-    <div class="sidebar">
-        <?php include('../../views/sidebar.php'); ?>
-    </div>
+    <?php include('../../views/sidebar.php'); ?>
 
     <div class="content">
         <h1 style="color:#69B7BF;">Gestión de Citas - OdontoSmart</h1>
@@ -466,7 +464,7 @@ if (isset($_GET['id_cita'])) {
                                         Resultado / Control
                                     </a>
 
-                                    <form method="post" style="display:inline;" onsubmit="return confirm('¿Seguro que desea cancelar esta cita?');">
+                                    <form method="post" style="display:inline;" onsubmit="return OdontoDialog.confirmarFormulario(event, this, '¿Seguro que desea cancelar esta cita?');">
                                         <input type="hidden" name="accion" value="cancelar_cita">
                                         <input type="hidden" name="id_cita" value="<?php echo $c['id_cita']; ?>">
                                         <button type="submit" class="btn btn-cancelar">Cancelar</button>
