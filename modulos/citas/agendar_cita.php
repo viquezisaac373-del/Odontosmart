@@ -256,37 +256,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['accion'])) {
             }
         }
     } catch (Throwable $e) {
-        $mensaje_error = "Error inesperado: " . $e->getMessage();
-        
-        // Intentar rollback si hay transacción activa
-        try {
-            if (isset($conn) && $conn instanceof mysqli) {
-                if (isset($conn) && $conn instanceof mysqli && method_exists($conn, 'in_transaction') && $conn->in_transaction()) {
-                    try { $conn->rollback(); } catch (Throwable $__ignore) {}
-                }
-            }
-        } catch (Throwable $__ignored) {}
-
-        // --- LOGGING FALLBACK (Fresh Connection) ---
-        try {
-            if (isset($conn)) { @$conn->close(); }
-            include_once '../../config/conexion.php';
-
-            $id_usuario_log = $_SESSION['user']['id_usuario'] ?? null;
-            $accion         = "CITA_FALLIDA_EXCEPTION";
-            $modulo         = "citas/agendar_cita";
-            $ip             = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
-            $user_agent     = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-            $detalles       = "Exception: " . $e->getMessage();
-
-            $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-            if ($stmtLog) {
-                $stmtLog->bind_param("isssss", $id_usuario_log, $accion, $modulo, $ip, $user_agent, $detalles);
-                $stmtLog->execute();
-                $stmtLog->close();
-            }
-            if (isset($conn)) { @$conn->close(); }
-        } catch (Throwable $t) { error_log("Fallo al escribir en bitácora (agendar): " . $t->getMessage()); }
+        // Mantener la conexión abierta para renderizar la agenda después del error.
+        error_log('Fallo en agendar cita: ' . $e->getMessage());
+        $mensaje_error = 'No se pudo agendar la cita. Revise los datos y vuelva a intentarlo.';
     }
 }
 
