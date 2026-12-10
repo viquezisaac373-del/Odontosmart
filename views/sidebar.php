@@ -124,3 +124,6 @@ function tienePermiso(string $permiso, array $permisos): bool {
     >
 
 </div>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="/odontosmart/assets/js/dialogos.js"></script>
+
