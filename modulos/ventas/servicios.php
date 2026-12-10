@@ -23,9 +23,13 @@ if (!in_array($rol, $rolesPermitidos, true)) {
 
 // Conexión a la base de datos
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
 
 // Muestra los productos de una categoría específica y permite agregarlos al carrito
+function escaparServicio($valor): string {
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
+}
 function mostrarCategoria(mysqli $conn, string $categoriaNombre): void
 {
     echo "<div class='categoria-titulo'>{$categoriaNombre}</div>";
@@ -43,7 +47,7 @@ function mostrarCategoria(mysqli $conn, string $categoriaNombre): void
         FROM productos p
         INNER JOIN categoria_productos c
             ON p.id_categoria = c.id_categoria
-        WHERE c.nombre = ?
+        WHERE c.nombre = ? AND p.estado = 'activo' AND p.stock_total > 0
     ";
 
     $stmt = $conn->prepare($sql);
@@ -70,18 +74,20 @@ function mostrarCategoria(mysqli $conn, string $categoriaNombre): void
     while ($row = $result->fetch_assoc()) {
         echo "<tr>";
         echo "<td>{$row['id_producto']}</td>";
-        echo "<td><strong>{$row['nombre']}</strong></td>";
-        echo "<td>{$row['descripcion']}</td>";
-        echo "<td>{$row['unidad']}</td>";
+        echo "<td><strong>" . escaparServicio($row['nombre']) . "</strong></td>";
+        echo "<td>" . escaparServicio($row['descripcion']) . "</td>";
+        echo "<td>" . escaparServicio($row['unidad']) . "</td>";
         echo "<td class='precio'>₡" . number_format($row['precio'], 2) . "</td>";
         if (!$esServicio) {
             echo "<td>{$row['stock_minimo']}</td>";
             echo "<td>{$row['stock_total']}</td>";
         }
-        echo "<td>{$row['categoria']}</td>";
+        echo "<td>" . escaparServicio($row['categoria']) . "</td>";
         echo "<td>";
         echo "<form action='agregar_carrito.php' method='POST' class='form-agregar'>";
-        echo "<input type='hidden' name='id_producto' value='{$row['id_producto']}'>";
+        echo "<input type='hidden' name='id_producto' value='{$row['id_producto']}'>
+            <input type='hidden' name='origen' value='servicios'>
+            <input type='hidden' name='csrf_token' value='" . htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') . "'>";
         if ($esServicio) {
             // Para servicios, cantidad siempre 1 y oculto
             echo "<input type='hidden' name='cantidad' value='1'>";
