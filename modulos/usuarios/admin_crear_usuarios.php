@@ -169,35 +169,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $error = "Usuario, identificación o correo ya está en uso.";
                     } elseif ($resultado === 'OK') {
 
-                        // Buscar id_usuario recién creado para usarlo en clientes
-                        $new_user_id = 0;
-                        $stmtId = $conn->prepare("SELECT id_usuario FROM usuarios WHERE email = ? LIMIT 1");
-                        if ($stmtId) {
-                            $stmtId->bind_param("s", $email);
-                            $stmtId->execute();
-                            $rowId = $stmtId->get_result()->fetch_assoc();
-                            $new_user_id = $rowId['id_usuario'] ?? 0;
-                            $stmtId->close();
-                        }
-
-                     // Si el rol es Cliente (3), insertamos también en la tabla clientes
-// Tabla clientes: id_cliente, id_usuario, fecha_registro (DEFAULT CURRENT_TIMESTAMP)
-if (intval($role_id) === 3 && $new_user_id > 0) {
-    $stmtCliente = $conn->prepare("
-        INSERT INTO clientes (id_usuario)
-        VALUES (?)
-    ");
-    if ($stmtCliente) {
-        $stmtCliente->bind_param("i", $new_user_id);
-        if (!$stmtCliente->execute()) {
-            $error = "Usuario creado, pero no se pudo crear registro de cliente: " . $stmtCliente->error;
-        }
-        $stmtCliente->close();
-    } else {
-        $error = "Usuario creado, pero no se pudo preparar inserción en clientes: " . $conn->error;
-    }
-}
-
+                        // sp_crear_usuario ya crea el registro de clientes para el rol Cliente.
+                        // No repetir el INSERT: id_usuario tiene una restricción UNIQUE.
 
                         if (!isset($error)) {
                             $success = "Usuario creado exitosamente.";
