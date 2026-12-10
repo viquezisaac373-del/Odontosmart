@@ -20,6 +20,9 @@
             width: 220px;                      /* Ancho fijo del menú vertical */
             background-color: #69B7BF;         /* Color corporativo OdontoSmart */
             height: 100vh;                     /* Altura completa de la ventana */
+            overflow-y: auto;                  /* Evita que logo y enlaces se superpongan */
+            overflow-x: hidden;
+            box-sizing: border-box;
             padding-top: 20px;
             position: fixed;                   /* Se mantiene fijo al hacer scroll */
             box-shadow: 2px 0 5px rgba(0,0,0,0.1);
@@ -48,15 +51,15 @@
   
              /* Logo institucional ubicado en la parte inferior del menú lateral */
   .logo-sidebar {
-            position: absolute;
-            bottom: 40px;
-            left: 50%;
-            transform: translateX(-50%);       /* Centrado horizontal */
-            width: 140px;
+            position: static;
+            display: block;
+            width: 110px;
+            height: auto;
+            margin: 24px auto 20px;
             opacity: 0.9;
             transition: transform 0.3s;
         }
-  
+
   .logo-sidebar:hover {
-            transform: translateX(-50%) scale(1.1); /* Efecto de zoom al pasar el cursor */
+            transform: scale(1.05);
         }
