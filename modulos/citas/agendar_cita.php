@@ -20,6 +20,13 @@ if (!isset($_SESSION['user'])) {
 //Se incluye la conexion con la base de datos. 
 require_once '../../config/conexion.php';
 require_once __DIR__ . '/../../config/alerts.php';
+require_once __DIR__ . '/../../config/csrf.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
+    !validate_csrf_token($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    exit('Solicitud inválida. Actualice la página.');
+}
+
 
 $mensaje_error = '';
 $mensaje_ok    = '';
@@ -84,14 +91,15 @@ if ($id_cliente <= 0) {
 
 
 //Cancelar la cita: por medio de un get permite que el usuario pueda cancelar una cita agendada.
-if (isset($_GET['accion']) && $_GET['accion'] === 'cancelar') {
-    $id_cita_cancelar = intval($_GET['id_cita'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'cancelar') {
+    $id_cita_cancelar = intval($_POST['id_cita'] ?? 0);
 
     if ($id_cita_cancelar > 0) {
         $sqlCancel = "UPDATE citas 
                       SET estado = 'cancelada'
-                      WHERE id_cita = ? 
-                        AND id_cliente = ?";
+                      WHERE id_cita = ?
+                        AND id_cliente = ?
+                        AND estado IN ('pendiente', 'confirmada')";
 
         $stmtCancel = $conn->prepare($sqlCancel);
 
@@ -140,7 +148,7 @@ if ($resOd = $conn->query($sqlOd)) {
 }
 
 //Formulario para procesar la cita: Procesa el formulario cuando se envia una solicitud de agendar cita por el metodo POST.
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['accion'])) {
     try { 
         $fecha         = trim($_POST['fecha_cita'] ?? '');
         $hora          = trim($_POST['hora_cita'] ?? '');
@@ -166,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $fecha_cita = $fecha . ' ' . $hora . ':00';
 
                 //No permite que el usuario agende citas en fechas pasadas.
-                if ($fecha < date('Y-m-d')) {
+                if (strtotime($fecha_cita) <= time()) {
                     $mensaje_error = 'Su cita no puede ser agendada en una fecha pasada, por favor seleccione otra fecha.';
                 } else {
                     //Los domingos no se permiten agendar citas.
@@ -186,12 +194,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sqlCheck = "SELECT COUNT(*) AS total
                          FROM citas
                          WHERE fecha_cita = ?
+                           AND id_odontologo = ?
                            AND estado <> 'cancelada'";
 
             //Prepara y ejecuta la consulta para verificar la disponibilidad de la cita. 
             $stmt = $conn->prepare($sqlCheck);
             if ($stmt) {
-                $stmt->bind_param("s", $fecha_cita);
+                $stmt->bind_param("si", $fecha_cita, $id_odontologo);
                 $stmt->execute();
                 $res = $stmt->get_result()->fetch_assoc();
                 $stmt->close();
@@ -341,6 +350,7 @@ if ($stmtCitas) {
             <?php endif; ?>
 
             <form method="post" action="">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
                 <label for="fecha_cita">Fecha de la cita:</label>
                 <input 
                     type="date" 
@@ -425,14 +435,14 @@ if ($stmtCitas) {
                                     </details>
                                 </td>
                                 <td>
-                                    <?php if ($cita['estado'] !== 'cancelada'): ?>
-                                        <a 
-                                            href="agendar_cita.php?accion=cancelar&id_cita=<?php echo $cita['id_cita']; ?>" 
-                                            class="btn-eliminar"
-                                            onclick="return OdontoDialog.confirmarEnlace(event, this, 'Si elimina esta cita, podrá reagendar otra desde Agendar cita. ¿Desea continuar?');"
-                                        >
-                                            Eliminar cita
-                                        </a>
+                                    <?php if (in_array($cita['estado'], ['pendiente', 'confirmada'], true)): ?>
+                                        <form method="post" action="" style="display:inline;"
+                                              onsubmit="return OdontoDialog.confirmarFormulario(event, this, 'Si cancela esta cita, podrá reagendar otra desde Agendar cita. ¿Desea continuar?');">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
+                                            <input type="hidden" name="accion" value="cancelar">
+                                            <input type="hidden" name="id_cita" value="<?php echo (int)$cita['id_cita']; ?>">
+                                            <button type="submit" class="btn-eliminar">Eliminar cita</button>
+                                        </form>
                                     <?php else: ?>
                                         <em>Cita cancelada</em>
                                     <?php endif; ?>
