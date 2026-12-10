@@ -39,12 +39,14 @@ try {
     );
 
     if (!$pwd_ok) {
-        echo "<script>
-                alert('La contraseña debe tener mínimo 8 caracteres, una mayúscula, un número y un carácter especial.');
-                window.location.href='restablecer_contrasena.php?token=" . urlencode($token) . "';
-              </script>";
-        exit;
+        stopWithAlert(
+            'La contraseña debe tener mínimo 8 caracteres, una mayúscula, un número y un carácter especial.',
+            'Contraseña inválida',
+            'warning',
+            'restablecer_contrasena.php?token=' . urlencode($token)
+        );
     }
+
 
 // 1) Buscar token válido y obtener id_usuario + email (JOIN con usuarios)
     $stmt = $conn->prepare("
