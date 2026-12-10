@@ -51,6 +51,8 @@ function mostrarCarrito($conn, $id_usuario) {
                         p.nombre,
                         p.descripcion,
                         p.stock_total,
+                        p.estado,
+                        p.fecha_caducidad,
                         p.precio,
                         p.unidad,
                         vp.id_promocion,
@@ -61,7 +63,13 @@ function mostrarCarrito($conn, $id_usuario) {
                         vp.valor_descuento
                     FROM carrito_detalle cd
                     JOIN productos p ON cd.id_producto = p.id_producto
-                    LEFT JOIN v_productos_con_promocion vp ON p.id_producto = vp.id_producto
+                    LEFT JOIN v_productos_con_promocion vp
+                        ON p.id_producto = vp.id_producto
+                        AND vp.id_promocion = (
+                            SELECT MAX(vp2.id_promocion)
+                            FROM v_productos_con_promocion vp2
+                            WHERE vp2.id_producto = p.id_producto
+                        )
                     WHERE cd.id_carrito = ?";
 
     $stmt2 = $conn->prepare($sql_detalle);
@@ -111,6 +119,7 @@ function mostrarCarrito($conn, $id_usuario) {
             error_log("Fallo al escribir en bitácora (carrito.php): " . $logError->getMessage());
         }
         echo "<p class='sin-productos'>Error al cargar el carrito. Por favor, intente más tarde.</p>";
+        return;
     }
 
     // Validar stock real y ajustar cantidades o eliminar items si es necesario
@@ -121,12 +130,15 @@ function mostrarCarrito($conn, $id_usuario) {
         $id_detalle = $row['id_detalle'];
         $cantidad = (int)$row['cantidad'];
         $stock_total = (int)$row['stock_total'];
+        $productoVencido = !empty($row['fecha_caducidad']) && $row['fecha_caducidad'] < date('Y-m-d');
+        $noVendible = ($row['estado'] ?? '') !== 'activo' || $productoVencido;
+        $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
 
-        if ($stock_total <= 0) {
+        if ($stock_total <= 0 || $noVendible) {
             // Eliminar el producto del carrito
             $stmt_delete->bind_param("i", $id_detalle);
             $stmt_delete->execute();
-            $stockIssues[] = "El producto <strong>{$row['nombre']}</strong> fue eliminado porque no hay stock disponible.";
+            $stockIssues[] = "El producto <strong>{$nombreSeguro}</strong> fue eliminado porque no hay stock disponible.";
             // quitar del array para no procesarlo luego
             unset($detalles[$index]);
             continue;
@@ -135,7 +147,7 @@ function mostrarCarrito($conn, $id_usuario) {
             // Ajustar cantidad al stock disponible
             $stmt_update->bind_param("ii", $stock_total, $id_detalle);
             $stmt_update->execute();
-            $stockIssues[] = "La cantidad de <strong>{$row['nombre']}</strong> se ajustó a {$stock_total} porque no hay suficiente stock.";
+            $stockIssues[] = "La cantidad de <strong>{$nombreSeguro}</strong> se ajustó a {$stock_total} porque no hay suficiente stock.";
             // actualizar en array
             $detalles[$index]['cantidad'] = $stock_total;
         }
@@ -198,6 +210,9 @@ function mostrarCarrito($conn, $id_usuario) {
     $descuentoTotal = 0;
 
     foreach ($detalles as $row) {
+    $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
+    $descripcionSeguro = htmlspecialchars((string)$row['descripcion'], ENT_QUOTES, 'UTF-8');
+    $unidadSegura = htmlspecialchars((string)$row['unidad'], ENT_QUOTES, 'UTF-8');
 
     // Detectar si tiene promoción
     $tiene_promocion = !empty($row['id_promocion']);
@@ -214,7 +229,7 @@ function mostrarCarrito($conn, $id_usuario) {
 
     echo "<tr>
             <td>{$row['id_producto']}</td>
-            <td><strong>{$row['nombre']}</strong>";
+            <td><strong>{$nombreSeguro}</strong>";
 
     // Badge de promoción
     if ($tiene_promocion) {
@@ -222,8 +237,8 @@ function mostrarCarrito($conn, $id_usuario) {
     }
 
     echo "</td>
-            <td>{$row['descripcion']}</td>
-            <td>{$row['unidad']}</td>
+            <td>{$descripcionSeguro}</td>
+            <td>{$unidadSegura}</td>
             <td>{$row['cantidad']}</td>
             <td>";
 
@@ -268,16 +283,22 @@ function mostrarCarrito($conn, $id_usuario) {
 // Mostrar fila del descuento si existen promociones
 if ($descuentoTotal > 0) {
     echo "<tr style='background:#fff3cd;'>
-            <td colspan='6' style='text-align:right;color:#856404;font-weight:bold;'>Descuento aplicado:</td>
+            <td colspan='6' style='text-align:right;color:#856404;font-weight:bold;'>Descuento incluido en los precios:</td>
             <td style='color:#28a745;font-weight:bold;'>-₡" . number_format($descuentoTotal, 2) . "</td>
             <td></td>
           </tr>";
 }
 
-// TOTAL GENERAL
+// Mostrar desglose consistente con el pago simulado (IVA de demostración del 13 %).
+$impuestoEstimado = round($totalGeneral * 0.13, 2);
+$totalPagar = round($totalGeneral + $impuestoEstimado, 2);
+echo "<tr><td colspan='6' style='text-align:right;'>Subtotal con descuentos:</td>
+        <td>₡" . number_format($totalGeneral, 2) . "</td><td></td></tr>";
+echo "<tr><td colspan='6' style='text-align:right;'>IVA estimado (13 %):</td>
+        <td>₡" . number_format($impuestoEstimado, 2) . "</td><td></td></tr>";
 echo "<tr style='font-weight:bold;background:#eef4ff;'>
-        <td colspan='6' style='text-align:right;'>TOTAL:</td>
-        <td>₡" . number_format($totalGeneral, 2) . "</td>
+        <td colspan='6' style='text-align:right;'>TOTAL A PAGAR (simulado):</td>
+        <td>₡" . number_format($totalPagar, 2) . "</td>
         <td></td>
       </tr>";
 
