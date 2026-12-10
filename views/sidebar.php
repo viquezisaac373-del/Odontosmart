@@ -79,6 +79,7 @@ function tienePermiso(string $permiso, array $permisos): bool {
 
     <?php if (tienePermiso('ver_servicios', $permisos)): ?>
         <a href="/odontosmart/modulos/ventas/productos.php">🦷 Productos</a>
+        <a href="/odontosmart/modulos/ventas/servicios.php">Servicios</a>
     <?php endif; ?>
 
     <?php if (tienePermiso('agendar_cita', $permisos)): ?>
