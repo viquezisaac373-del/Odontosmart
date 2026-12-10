@@ -235,13 +235,9 @@ $categorias = $conn->query("SELECT id_categoria, nombre FROM categoria_productos
     <link rel="stylesheet" href="../../assets/css/inventario.css">
 </head>
 <body>
-
-<div class="sidebar">
     <?php include('../../views/sidebar.php'); ?>
-    <img src="../../assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
-</div>
 
-<div class="content">
+    <div class="content">
     <div class="seccion">
         <h1 style="color: #51a1aaff;">Control de Inventario</h1>
         <h2 style="color: #69B7BF;">Agregar Producto al Inventario</h2>
