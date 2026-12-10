@@ -49,14 +49,18 @@ $top_vendidos = $conn->query($sql_top);
 
 // Productos menos vendidos del mes
 $sql_bottom = "
-    SELECT p.nombre AS producto, SUM(dv.cantidad) AS total_vendido
-    FROM detalle_venta dv
-    INNER JOIN productos p ON dv.id_producto = p.id_producto
-    INNER JOIN ventas v ON dv.id_venta = v.id_venta
-    WHERE MONTH(v.fecha_venta) = MONTH(CURDATE())
-      AND YEAR(v.fecha_venta) = YEAR(CURDATE())
-    GROUP BY p.id_producto
-    ORDER BY total_vendido ASC
+    SELECT p.nombre AS producto,
+           COALESCE(SUM(CASE
+             WHEN MONTH(v.fecha_venta) = MONTH(CURDATE())
+              AND YEAR(v.fecha_venta) = YEAR(CURDATE())
+             THEN dv.cantidad ELSE 0 END), 0) AS total_vendido
+    FROM productos p
+    LEFT JOIN detalle_venta dv ON dv.id_producto = p.id_producto
+    LEFT JOIN ventas v ON v.id_venta = dv.id_venta
+    INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+    WHERE LOWER(c.nombre) <> 'servicios'
+    GROUP BY p.id_producto, p.nombre
+    ORDER BY total_vendido ASC, p.nombre ASC
     LIMIT 5
 ";
 $menos_vendidos = $conn->query($sql_bottom);
