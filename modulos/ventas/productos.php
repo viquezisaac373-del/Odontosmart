@@ -11,7 +11,11 @@ if (!in_array($rol, $rolesPermitidos, true)) {
     exit;
 }
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
+function escaparCatalogo($valor): string {
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
+}
 function mostrarProductos(mysqli $conn): void
 {
     $sql = "
@@ -28,6 +32,9 @@ function mostrarProductos(mysqli $conn): void
         INNER JOIN categoria_productos c
             ON p.id_categoria = c.id_categoria
         WHERE LOWER(c.nombre) != 'servicios'
+          AND p.estado = 'activo'
+          AND p.stock_total > 0
+          AND (p.fecha_caducidad IS NULL OR p.fecha_caducidad >= CURDATE())
         ORDER BY c.nombre, p.nombre
     ";
     $result = $conn->query($sql);
@@ -40,16 +47,18 @@ function mostrarProductos(mysqli $conn): void
     while ($row = $result->fetch_assoc()) {
         echo "<tr>";
         echo "<td>{$row['id_producto']}</td>";
-        echo "<td><strong>{$row['nombre']}</strong></td>";
-        echo "<td>{$row['descripcion']}</td>";
-        echo "<td>{$row['unidad']}</td>";
+        echo "<td><strong>" . escaparCatalogo($row['nombre']) . "</strong></td>";
+        echo "<td>" . escaparCatalogo($row['descripcion']) . "</td>";
+        echo "<td>" . escaparCatalogo($row['unidad']) . "</td>";
         echo "<td class='precio'>₡" . number_format($row['precio'], 2) . "</td>";
         echo "<td>{$row['stock_minimo']}</td>";
         echo "<td>{$row['stock_total']}</td>";
-        echo "<td>{$row['categoria']}</td>";
+        echo "<td>" . escaparCatalogo($row['categoria']) . "</td>";
         echo "<td>";
         echo "<form action='agregar_carrito.php' method='POST' class='form-agregar'>";
-        echo "<input type='hidden' name='id_producto' value='{$row['id_producto']}'>";
+        echo "<input type='hidden' name='id_producto' value='{$row['id_producto']}'>
+            <input type='hidden' name='origen' value='productos'>
+            <input type='hidden' name='csrf_token' value='" . htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') . "'>";
         echo "<input type='number' name='cantidad' value='1' min='1' max='{$row['stock_total']}' required>";
         echo "<button type='submit' class='agregar-btn'>Agregar</button>";
         echo "</form>";
