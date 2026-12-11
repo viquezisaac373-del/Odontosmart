@@ -47,7 +47,11 @@ function mostrarCategoria(mysqli $conn, string $categoriaNombre): void
         FROM productos p
         INNER JOIN categoria_productos c
             ON p.id_categoria = c.id_categoria
-        WHERE c.nombre = ? AND p.estado = 'activo' AND p.stock_total > 0
+        WHERE c.nombre = ? AND p.estado = 'activo'
+          AND (
+            LOWER(c.nombre) = 'servicios'
+            OR (p.stock_total > 0 AND (p.fecha_caducidad IS NULL OR p.fecha_caducidad >= CURDATE()))
+          )
     ";
 
     $stmt = $conn->prepare($sql);
