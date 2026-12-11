@@ -127,9 +127,6 @@ function enlaceMenu(string $ruta, string $etiqueta, string $icono): void {
         <?php if ($rol === 'Cliente'): ?>
             <?php enlaceMenu('/odontosmart/modulos/ventas/mis_compras.php', 'Mis compras', 'compras'); ?>
         <?php endif; ?>
-        <?php if ($rol === 'Cliente'): ?>
-            <?php enlaceMenu('/odontosmart/modulos/ventas/mis_compras.php', 'Mis compras', 'compras'); ?>
-        <?php endif; ?>
         <?php if (tienePermiso('ver_inventario', $permisos)): ?>
             <?php enlaceMenu('/odontosmart/modulos/inventario/total_inventario.php', 'Inventario', 'inventario'); ?>
         <?php endif; ?>
@@ -141,9 +138,6 @@ function enlaceMenu(string $ruta, string $etiqueta, string $icono): void {
         <?php endif; ?>
         <?php if (tienePermiso('ver_historial_ventas', $permisos)): ?>
             <?php enlaceMenu('/odontosmart/modulos/ventas/historial_ventas.php', 'Historial de ventas', 'ventas'); ?>
-        <?php endif; ?>
-        <?php if ($rol === 'Administrador'): ?>
-            <?php enlaceMenu('/odontosmart/modulos/ventas/promociones_admin.php', 'Promociones', 'promos'); ?>
         <?php endif; ?>
         <?php if ($rol === 'Administrador'): ?>
             <?php enlaceMenu('/odontosmart/modulos/ventas/gestion_promociones.php', 'Promociones', 'promociones'); ?>
