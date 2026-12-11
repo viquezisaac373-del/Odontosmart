@@ -32,9 +32,9 @@ document.addEventListener('DOMContentLoaded', function () {
   dialog.querySelectorAll('[data-factura-close]').forEach(btn => {
     btn.addEventListener('click', () => dialog.close());
   });
-  dialog.addEventListener('click', function (e) {
-    // Clic fuera del contenido del diálogo cierra el modal.
-    if (e.target === dialog) dialog.close();
+  // Sólo el botón X puede descartar la vista, no Escape ni el fondo.
+  dialog.addEventListener('cancel', function (e) {
+    e.preventDefault();
   });
   dialog.addEventListener('close', function () {
     frame.removeAttribute('src');
