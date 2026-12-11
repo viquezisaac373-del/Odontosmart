@@ -1,4 +1,9 @@
 <?php
+// Protección: estas pruebas no deben poder ejecutarse desde Apache.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Acceso denegado.');
+}
 // Prueba de integración de promociones para CI. No ejecutarla en una base de datos real.
 // Requiere MySQL 8, esquema de prueba importado y PHP con mysqli.
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
