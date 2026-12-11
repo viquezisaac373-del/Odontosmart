@@ -290,7 +290,12 @@ try {
         error_log('No se pudo registrar la bitácora: ' . $logError->getMessage());
     }
 
-    header('Location: factura.php?id_venta=' . $idVenta);
+    // El comprobante se abre en un modal sobre el historial correspondiente.
+    // No volver a enviar el formulario al actualizar la página (Post/Redirect/Get).
+    $destino = ($_SESSION['user']['role'] ?? '') === 'Administrador'
+        ? 'historial_ventas.php'
+        : 'mis_compras.php';
+    header('Location: ' . $destino . '?factura=' . $idVenta, true, 303);
     exit;
 
 } catch (Throwable $e) {
