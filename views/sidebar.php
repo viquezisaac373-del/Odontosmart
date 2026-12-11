@@ -49,11 +49,14 @@ $permisosPorRol = [
     'Médico' => [
         'ver_info_clinica',
         'ver_inventario',
+        'control_inventario',
         'gestion_citas',
     ],
     'Recepcionista' => [
         'ver_info_clinica',
         'ver_inventario',
+        'control_inventario',
+        'ver_historial_ventas',
         'gestion_citas',
     ],
 ];
