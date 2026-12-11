@@ -26,6 +26,7 @@ jobs:
         run: |
           node --check assets/js/factura-modal.js
           node --check assets/js/dialogos.js
+          node --check assets/js/pago-modal.js
 
   mysql-schema-smoke:
     runs-on: ubuntu-latest
@@ -93,3 +94,4 @@ jobs:
         run: |
           php tests/csrf_smoke.php
           php tests/carrito_smoke.php
+          php tests/checkout_quote_smoke.php
