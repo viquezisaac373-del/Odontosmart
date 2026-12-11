@@ -1,10 +1,10 @@
 <?php
+declare(strict_types=1);
 // Protección: estas pruebas no deben poder ejecutarse desde Apache.
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Acceso denegado.');
 }
-declare(strict_types=1);
 session_start();
 require __DIR__ . '/../config/csrf.php';
 $token = generate_csrf_token();
