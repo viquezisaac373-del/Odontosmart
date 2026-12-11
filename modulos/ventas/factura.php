@@ -204,17 +204,30 @@ try {
         </tbody>
 
         <tfoot>
-            <tr>
-                <td colspan="3" style="text-align:right;">Subtotal:</td>
-                <td>₡<?php echo number_format($venta['subtotal'], 2); ?></td>
-            </tr>
-          <?php if (!empty($promociones)): ?>
+            <?php if ($descuento_total > 0): ?>
                 <tr>
-                    <td colspan="4" style="text-align:right; font-style:italic; color:#155724;">
-                        * El subtotal incluye descuentos promocionales aplicados.
-                    </td>
+                    <td colspan="3" style="text-align:right;">Subtotal antes de descuentos:</td>
+                    <td>₡<?php echo number_format((float)$venta['subtotal'] + (float)$descuento_total, 2); ?></td>
                 </tr>
-                <?php endif; ?>
+                <tr>
+                    <td colspan="3" style="text-align:right; color:#226e4d;">
+                        <strong>Descuentos promocionales:</strong>
+                        <?php foreach ($promociones as $promo): ?>
+                            <small style="display:block;"><?php echo facturaEsc($promo['nombre_promocion']); ?></small>
+                        <?php endforeach; ?>
+                    </td>
+                    <td style="color:#226e4d;">-₡<?php echo number_format($descuento_total, 2); ?></td>
+                </tr>
+                <tr>
+                    <td colspan="3" style="text-align:right;">Subtotal con descuentos:</td>
+                    <td>₡<?php echo number_format($venta['subtotal'], 2); ?></td>
+                </tr>
+            <?php else: ?>
+                <tr>
+                    <td colspan="3" style="text-align:right;">Subtotal:</td>
+                    <td>₡<?php echo number_format($venta['subtotal'], 2); ?></td>
+                </tr>
+            <?php endif; ?>
             <tr>
                 <td colspan="3" style="text-align:right;">Impuestos:</td>
                 <td>₡<?php echo number_format($venta['impuestos'], 2); ?></td>
