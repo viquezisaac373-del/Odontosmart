@@ -118,20 +118,21 @@ function auditPageLink(int $pagina, string $busqueda, string $grupo): string {
         <span class="audit-count"><?= number_format($totalRegistros) ?> eventos encontrados</span>
     </header>
     <section class="seccion audit-section">
+        <nav class="audit-tabs" aria-label="Filtrar bitácora por categoría">
+            <?php foreach ($grupos as $claveGrupo => $nombreGrupo): ?>
+                <a href="<?= auditEsc(auditPageLink(1, $busqueda, $claveGrupo)) ?>"
+                   class="audit-tab <?= $grupo === $claveGrupo ? 'audit-tab-active' : '' ?>"
+                   <?= $grupo === $claveGrupo ? 'aria-current="page"' : '' ?>>
+                    <?= auditEsc($nombreGrupo) ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
         <form action="bitacora_sistema.php" method="get" class="audit-filters">
+            <input type="hidden" name="grupo" value="<?= auditEsc($grupo) ?>">
             <label>
                 Buscar
                 <input name="q" type="search" maxlength="100" value="<?= auditEsc($busqueda) ?>"
                        placeholder="Usuario, acción, módulo o detalle">
-            </label>
-            <label>
-                Categoría
-                <select name="grupo">
-                    <?php foreach ($grupos as $clave => $nombreGrupo): ?>
-                    <option value="<?= auditEsc($clave) ?>"
-                        <?= $grupo === $clave ? 'selected' : '' ?>><?= auditEsc($nombreGrupo) ?></option>
-                    <?php endforeach; ?>
-                </select>
             </label>
             <div class="audit-filter-actions">
                 <button type="submit" class="audit-btn">Filtrar</button>
