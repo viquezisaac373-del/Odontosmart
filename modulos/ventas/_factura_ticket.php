@@ -93,10 +93,5 @@ $back = $rolActual === 'Cliente' ? 'mis_compras.php' : 'historial_ventas.php';
             <span class="ticket-note">No es una factura electrónica fiscal.</span>
         </footer>
     </main>
-    <?php if ($vistaIncrustada): ?>
-    <div class="ticket-embed-actions">
-        <button type="button" onclick="window.print()">Imprimir ticket</button>
-    </div>
-    <?php endif; ?>
 </body>
 </html>
