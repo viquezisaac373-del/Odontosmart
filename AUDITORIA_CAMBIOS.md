@@ -78,6 +78,42 @@ con pagos simulados. No sustituye pruebas de seguridad, integración y concurren
 la promoción vigente con mayor `id_promocion`, sin acumular descuentos.
 Se recomienda no superponer campañas durante la presentación.
 
+## Nueva experiencia de facturación y bitácora (11/12/2026)
+
+- El menú **Mis compras** y el **Historial de ventas** ahora abren un
+  comprobante en un **modal accesible**, sin pestañas nuevas.
+- El comprobante usa un formato de **ticket térmico**, con nombre de clínica,
+  cliente, número, fecha, artículos, descuentos, impuestos y total.
+- El botón **Imprimir** usa la impresión del navegador y una hoja de estilos
+  de 80 mm; **Vista completa** se conserva como respaldo.
+- Al terminar una compra simulada se redirige al historial correspondiente
+  y se abre el comprobante en el modal (patrón Post/Redirect/Get).
+- Se mantuvieron las rutas originales `factura.php` y `admin_factura.php`;
+  ambas usan una plantilla compartida y siguen autorizando las consultas.
+- La bitácora incorpora búsqueda por texto, filtro por acción y paginación
+  de 25 eventos. No se borró ningún registro.
+- La nueva prueba automática `tests/factura_smoke.php` revisa permisos,
+  pertenencia de las facturas y representación de sus importes. La sintaxis
+  del JavaScript del modal también se comprueba en CI.
+- El comprobante sigue siendo **de demostración**, no una factura
+  electrónica válida ante la Administración Tributaria.
+
+### Pruebas manuales antes de fusionar
+
+1. Como **Cliente**, abrir **Mis compras** y pulsar **Ver factura**:
+   el comprobante debe aparecer en el modal sin salir de esa página.
+2. Confirmar **Cerrar**, tecla **Esc**, **Imprimir**, y **Vista completa**.
+3. Como **Administrador**, abrir **Historial de ventas** y repetir la prueba.
+4. Procesar una **compra simulada**: debe volver al historial correcto
+   y abrir automáticamente el nuevo comprobante.
+5. Como Cliente, intentar abrir la URL de una factura de otro usuario:
+   debe responder que no existe y no mostrar datos.
+6. Si la factura tiene promoción, los importes netos deben coincidir
+   con los ya guardados (sin volver a restar el descuento).
+7. En **Bitácora**, buscar `VENTA_SIMULADA`, filtrar por
+   `PROMOCION_CREAR` y recorrer los resultados con Anterior/Siguiente.
+8. En móvil, comprobar el tamaño del modal y la facilidad para cerrarlo.
+
 ## Pruebas de aceptación obligatorias
 
 - Cliente A no puede ver factura de B ni modificar carrito de B.
