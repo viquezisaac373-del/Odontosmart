@@ -1,5 +1,6 @@
 <?php
-
+session_start();
+require_once __DIR__ . '/../config/csrf.php';
 // Pantalla para que el usuario inicie el proceso de recuperación de contraseña
 ?>
 <!DOCTYPE html>
@@ -37,6 +38,7 @@
 
         <!-- Formulario -->
         <form method="POST" action="enviar_contrasena.php">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
 
             <div class="mb-3">
                 <label for="email" class="form-label">
