@@ -14,6 +14,11 @@ if (!in_array($rol, $rolesPermitidos)) {
 }
 
 $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
+$vistaModalPago = ($_GET['embed'] ?? '') === '1';
+if ($vistaModalPago) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Cache-Control: private, no-store, max-age=0');
+}
 require_once __DIR__ . '/../../config/csrf.php';
 ?>
 
@@ -31,11 +36,24 @@ require_once __DIR__ . '/../../config/csrf.php';
     <!-- ESTILOS CSS -->
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/pagar.css">
+    <?php if ($vistaModalPago): ?>
+    <style>
+      body{background:#fff!important;margin:0!important}
+      .content{margin:0!important;padding:0!important;max-width:none!important}
+      .seccion{border:0!important;box-shadow:none!important;border-radius:0!important;
+               padding:16px 20px 22px!important;max-width:none!important;width:100%!important}
+      .seccion h1{font-size:23px!important;margin-top:0!important}
+      .seccion input{max-width:100%;width:100%;box-sizing:border-box}
+      .seccion button[type=submit]{width:100%;border-radius:9px}
+    </style>
+    <?php endif; ?>
 
 </head>
 
 <body>
-    <?php include('../../views/sidebar.php'); ?>
+    <?php if (!$vistaModalPago): ?>
+        <?php include('../../views/sidebar.php'); ?>
+    <?php endif; ?>
 
     <div class="content">
 
@@ -43,7 +61,7 @@ require_once __DIR__ . '/../../config/csrf.php';
             <h1 style="color: #69B7BF;">Pago con tarjeta</h1>
             <p><strong>Pago simulado para demostración.</strong> No ingresés datos de una tarjeta bancaria real.</p>
 
-            <form action="procesar_pago.php" method="POST">
+            <form action="procesar_pago.php" method="POST" <?= $vistaModalPago ? 'target="_top"' : '' ?>>
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <!-- Nombre del titular -->
@@ -101,7 +119,9 @@ require_once __DIR__ . '/../../config/csrf.php';
                 <button type="submit">Procesar pago</button>
             </form>
 
-            <a href="carrito.php">Volver al carrito</a>
+            <?php if (!$vistaModalPago): ?>
+                <a href="carrito.php">Volver al carrito</a>
+            <?php endif; ?>
         </div>
 
     </div>
