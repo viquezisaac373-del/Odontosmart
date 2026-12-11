@@ -16,7 +16,6 @@
         ></iframe>
     </div>
     <div class="factura-modal-footer">
-        <button type="button" class="factura-modal-btn factura-modal-btn-muted" data-factura-close>Cerrar</button>
         <a class="factura-modal-btn factura-modal-btn-outline" data-factura-external
            href="#" target="_blank" rel="noopener noreferrer">Vista completa</a>
         <button type="button" class="factura-modal-btn factura-modal-btn-primary" data-factura-print>Imprimir</button>
