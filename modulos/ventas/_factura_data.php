@@ -1,6 +1,12 @@
 <?php
 // Lectura centralizada de facturas. NO llamar directamente desde rutas públicas.
 declare(strict_types=1);
+// Archivo interno: se accede exclusivamente mediante factura.php o admin_factura.php.
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
 
 function cargarFacturaDatos(mysqli $conn, int $idVenta, int $idUsuario, bool $privilegioAdministrativo): ?array {
     if ($idVenta < 1 || $idUsuario < 1) {
