@@ -12,11 +12,13 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 function auditEsc($valor): string {
     return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
-$busqueda = trim((string)($_GET['q'] ?? ''));
-$busqueda = mb_substr($busqueda, 0, 100);
-$accion = trim((string)($_GET['accion'] ?? ''));
-$accion = mb_substr($accion, 0, 60);
-$pagina = filter_var($_GET['pagina'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+$busqueda = isset($_GET['q']) && is_string($_GET['q'])
+    ? mb_substr(trim($_GET['q']), 0, 100) : '';
+$accion = isset($_GET['accion']) && is_string($_GET['accion'])
+    ? mb_substr(trim($_GET['accion']), 0, 60) : '';
+$pagina = isset($_GET['pagina']) && is_scalar($_GET['pagina'])
+    ? (filter_var($_GET['pagina'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1)
+    : 1;
 $porPagina = 25;
 
 $accionesDisponibles = [];
