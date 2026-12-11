@@ -39,7 +39,9 @@ $sql_top = "
     FROM detalle_venta dv
     INNER JOIN productos p ON dv.id_producto = p.id_producto
     INNER JOIN ventas v ON dv.id_venta = v.id_venta
-    WHERE MONTH(v.fecha_venta) = MONTH(CURDATE())
+    INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+    WHERE LOWER(c.nombre) <> 'servicios'
+      AND MONTH(v.fecha_venta) = MONTH(CURDATE())
       AND YEAR(v.fecha_venta) = YEAR(CURDATE())
     GROUP BY p.id_producto
     ORDER BY total_vendido DESC
@@ -170,7 +172,8 @@ $menos_vendidos = $conn->query($sql_bottom);
         </div>
 
         <!-- Tabla de las ventas generales del mes -->
-        <h2>Total de Ventas Mensuales</h2>
+        <h2>Historial de ventas recientes</h2>
+        <p style="color:#627989;font-size:14px">Últimas 50 ventas registradas, independientemente del mes.</p>
         <div class="seccion">
             
             <table>
@@ -193,7 +196,7 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <td><?php echo $venta['fecha_venta']; ?></td>
                         <td><?php echo $venta['id_cliente']; ?></td>
                         <td><?php echo htmlspecialchars((string)($venta['vendedor_nombre'] ?? 'Sistema'), ENT_QUOTES, 'UTF-8'); ?></td>
-                        <td><?php echo ucfirst($venta['metodo_pago']); ?></td>
+                        <td><?php echo htmlspecialchars((string)$venta['metodo_pago'], ENT_QUOTES, 'UTF-8'); ?></td>
                         <td>₡<?php echo number_format($venta['total'], 2); ?></td>
                         <td>
                            <a class="btn-ver" href="admin_factura.php?id_venta=<?php echo $venta['id_venta']; ?>" target="_blank">
