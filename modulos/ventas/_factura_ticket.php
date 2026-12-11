@@ -1,4 +1,10 @@
 <?php
+// Archivo interno: se accede exclusivamente mediante factura.php o admin_factura.php.
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
 // Plantilla compartida, exclusivamente sobre datos autorizados.
 function ticketEsc($dato): string {
     return htmlspecialchars((string)($dato ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
