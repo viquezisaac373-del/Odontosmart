@@ -25,6 +25,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check assets/js/factura-modal.js
+          node --check assets/js/dialogos.js
 
   mysql-schema-smoke:
     runs-on: ubuntu-latest
@@ -83,3 +84,12 @@ jobs:
           ODONTOSMART_DB_PASSWORD: root
           ODONTOSMART_DB_NAME: odontosmart_db
         run: php tests/factura_smoke.php
+      - name: Verify cart view and CSRF defenses
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: |
+          php tests/csrf_smoke.php
+          php tests/carrito_smoke.php
