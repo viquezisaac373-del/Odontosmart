@@ -1,11 +1,11 @@
 <?php
+// Integración en la base temporal de CI. No ejecutar sobre datos reales.
+declare(strict_types=1);
 // Protección: estas pruebas no deben poder ejecutarse desde Apache.
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Acceso denegado.');
 }
-// Integración en la base temporal de CI. No ejecutar sobre datos reales.
-declare(strict_types=1);
 session_start();
 $_SESSION['user'] = ['id_usuario' => 1, 'role' => 'Administrador'];
 $_SERVER['SCRIPT_NAME'] = '/odontosmart/modulos/ventas/carrito.php';
