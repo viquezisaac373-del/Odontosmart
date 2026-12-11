@@ -68,9 +68,7 @@ try {
 </head>
 
 <body>
-<div class="sidebar">
-    <?php include('../../views/sidebar.php'); ?>
-</div>
+<?php include('../../views/sidebar.php'); ?>
 
 
 <div class="content">
@@ -91,6 +89,11 @@ try {
                 </tr>
             </thead>
             <tbody>
+                <?php if ($errorCarga): ?>
+                <tr><td colspan="7">No se pudo cargar la bitácora. Actualice la página.</td></tr>
+                <?php elseif (!$bitacoras): ?>
+                <tr><td colspan="7">No existen eventos registrados.</td></tr>
+                <?php endif; ?>
                 <?php foreach ($bitacoras as $b): ?>
                 <tr>
                     <td><?= $b['id_bitacora'] ?></td>
