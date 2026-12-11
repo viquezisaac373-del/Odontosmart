@@ -240,7 +240,11 @@ try {
     </table>
 
     <div style="text-align: center;">
-        <a href="carrito.php" class="boton-carrito">Volver al carrito</a>
+        <?php if ($rolFactura === 'Cliente'): ?>
+            <a href="mis_compras.php" class="boton-carrito">Volver a mis compras</a>
+        <?php else: ?>
+            <a href="carrito.php" class="boton-carrito">Volver al carrito</a>
+        <?php endif; ?>
     </div>
 
 </body>
