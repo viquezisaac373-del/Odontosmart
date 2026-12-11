@@ -28,12 +28,24 @@ if (!preg_match('/^[\p{L} ]{2,50}$/u', $nombre) ||
     !preg_match('/^[0-9]{16}$/', $numero) ||
     !preg_match('/^[0-9]{3}$/', $cvv) ||
     !preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/', $vencimiento)) {
-    stopWithAlert('Revise el nombre, número, vencimiento y CVV de la tarjeta de prueba.', 'Datos inválidos', 'error');
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Datos de pago inválidos',
+        'mensaje' => 'Revisá el nombre, número, vencimiento y CVV de la tarjeta ficticia.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
+    exit;
 }
 
 $fechaVencimiento = DateTimeImmutable::createFromFormat('!Y-m-d', $vencimiento . '-01');
 if (!$fechaVencimiento || $fechaVencimiento->modify('last day of this month') < new DateTimeImmutable('today')) {
-    stopWithAlert('La fecha de vencimiento es inválida o está vencida.', 'Tarjeta vencida', 'error');
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Vencimiento inválido',
+        'mensaje' => 'La fecha de la tarjeta ficticia debe estar vigente.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
+    exit;
 }
 $ultimosCuatro = substr($numero, -4);
 unset($numero, $cvv);
