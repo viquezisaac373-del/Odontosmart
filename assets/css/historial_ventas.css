@@ -55,3 +55,22 @@
             text-align: center;
         }
          
+
+/* Tarjetas de resultados: contraste suficiente sin depender del orden de hojas CSS. */
+.content .estadisticas {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.content .estadisticas .estadistica-card,
+.content .estadisticas .estadistica-card[style] {
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  background:#ffffff !important;color:#203947 !important;text-align:left;
+  border:1px solid #dbe8eb;border-left:4px solid #4096a2;border-radius:12px;
+  box-shadow:0 3px 12px rgba(18,44,55,.06);
+  padding:22px;min-width:0;
+}
+.content .estadisticas .estadistica-card h3,
+.content .estadisticas .estadistica-card[style] h3 {
+  color:#38535f !important;font-size:14px;font-weight:700;margin:0 0 12px;
+}
+.content .estadisticas .estadistica-card p {
+  color:#216f7f !important;font-weight:750;
+}
+@media(max-width:1100px){.content .estadisticas{grid-template-columns:1fr}}
