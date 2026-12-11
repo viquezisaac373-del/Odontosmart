@@ -34,7 +34,7 @@ body{margin:0;padding:24px 12px 42px;color:var(--ink);font-family:ui-monospace,S
 .ticket-embed-actions{text-align:center;padding:14px 0 0;font-family:system-ui,sans-serif}
 @media(max-width:440px){body{padding:10px 4px}.ticket-paper{padding:18px 14px}.ticket-toolbar{padding:0 8px}}
 @media print{
-  @page{size:80mm auto;margin:3mm}
+  @page{size:80mm 200mm;margin:3mm}
   html,body,.ticket-embed{background:#fff!important;margin:0!important;padding:0!important}
   .ticket-toolbar,.ticket-embed-actions{display:none!important}
   .ticket-paper,.ticket-embed .ticket-paper{max-width:none;width:74mm;margin:0;padding:2mm;box-shadow:none;break-inside:avoid}
