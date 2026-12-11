@@ -124,74 +124,26 @@ function mostrarCarrito($conn, $id_usuario) {
         return;
     }
 
-    // Validar stock real y ajustar cantidades o eliminar items si es necesario
+    // La página GET NO debe modificar ni borrar datos por sí sola.
+    // Si el stock cambió, se avisa y se bloquea continuar al pago.
     $stockIssues = [];
-    $stmt_update = $conn->prepare("UPDATE carrito_detalle SET cantidad = ? WHERE id_detalle = ?");
-    $stmt_delete = $conn->prepare("DELETE FROM carrito_detalle WHERE id_detalle = ?");
-    foreach ($detalles as $index => $row) {
-        $id_detalle = $row['id_detalle'];
+    $hayProductoInvalido = false;
+    foreach ($detalles as $row) {
         $cantidad = (int)$row['cantidad'];
         $esServicio = mb_strtolower((string)$row['categoria'], 'UTF-8') === 'servicios';
-        $stock_total = $esServicio ? 99 : (int)$row['stock_total'];
+        $maximo = $esServicio ? 99 : (int)$row['stock_total'];
         $productoVencido = !$esServicio && !empty($row['fecha_caducidad']) &&
             $row['fecha_caducidad'] < date('Y-m-d');
         $noVendible = ($row['estado'] ?? '') !== 'activo' || $productoVencido;
-        $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
-
-        if ($stock_total <= 0 || $noVendible) {
-            // Eliminar el producto del carrito
-            $stmt_delete->bind_param("i", $id_detalle);
-            $stmt_delete->execute();
-            $stockIssues[] = "El producto <strong>{$nombreSeguro}</strong> fue eliminado porque no hay stock disponible.";
-            // quitar del array para no procesarlo luego
-            unset($detalles[$index]);
-            continue;
-        }
-        if ($stock_total < $cantidad) {
-            // Ajustar cantidad al stock disponible
-            $stmt_update->bind_param("ii", $stock_total, $id_detalle);
-            $stmt_update->execute();
-            $stockIssues[] = "La cantidad de <strong>{$nombreSeguro}</strong> se ajustó a {$stock_total} porque no hay suficiente stock.";
-            // actualizar en array
-            $detalles[$index]['cantidad'] = $stock_total;
+        if ($maximo < 1 || $noVendible || $maximo < $cantidad) {
+            $hayProductoInvalido = true;
+            $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
+            $stockIssues[] = "Revisá <strong>{$nombreSeguro}</strong>: la cantidad o disponibilidad cambió. Ajustá la cantidad o eliminá este artículo.";
         }
     }
-
-    // Si hubo cambios, se recomienda reconsultar los detalles para reflejar los ajustes con datos frescos
     if (!empty($stockIssues)) {
-        // Re-fetch detalles actualizados
-        $stmt2->execute();
-        $result_detalle = $stmt2->get_result();
-        $detalles = [];
-        while ($r = $result_detalle->fetch_assoc()) {
-            $detalles[] = $r;
-        }
-    }
-
-    // Si después de los ajustes ya no hay productos
-    if (empty($detalles)) {
-        echo "<p class='sin-productos'>No hay productos en el carrito.</p>";
-        // cerrar statements y retornar
-        if (isset($stmt_update) && $stmt_update) $stmt_update->close();
-        if (isset($stmt_delete) && $stmt_delete) $stmt_delete->close();
-        return;
-    }
-
-    // Cerrar statements usados para ajustes
-    if (isset($stmt_update) && $stmt_update) $stmt_update->close();
-    if (isset($stmt_delete) && $stmt_delete) $stmt_delete->close();
-
-    if ($result_detalle->num_rows === 0) {
-        echo "<p class='sin-productos'>No hay productos en el carrito.</p>";
-        return;
-    }
-
-    // Mostrar alertas de stock si hubo ajustes
-    if (!empty($stockIssues)) {
-        echo "<div style='background:#fff3cd;color:#856404;padding:12px;border-radius:6px;margin-bottom:15px;font-weight:600;'>";
-        foreach ($stockIssues as $si) {
-            echo "<div style='margin-bottom:6px;'>" . $si . "</div>";
-        }
+        echo "<div class='cart-stock-warning' role='alert'>";
+        foreach ($stockIssues as $si) echo "<p>" . $si . "</p>";
         echo "</div>";
     }
 
@@ -330,14 +282,13 @@ echo "<tr style='font-weight:bold;background:#eef4ff;'>
 
 echo "</tbody></table>";
 
-echo "<div style='text-align:right;margin-top:20px;'>
-        <form action='pagar.php' method='GET'>
-            <button type='submit'
-                style='background:#28a745;color:#fff;padding:12px 28px;border:none;border-radius:5px;font-size:16px;cursor:pointer;font-weight:bold;'>
-                Confirmar pago
-            </button>
-        </form>
-      </div>";
+if ($hayProductoInvalido) {
+    echo "<p class='cart-stock-warning' role='alert'>No podés continuar al pago hasta resolver los artículos no disponibles.</p>";
+} else {
+    echo "<div class='cart-payment-action'>
+            <a href='pagar.php' class='cart-checkout'>Confirmar pago</a>
+          </div>";
+}
 
 $stmt2->close();
 }
@@ -365,6 +316,14 @@ $stmt2->close();
             <h1 style="color:#69B7BF;">Carrito de compras</h1>
             <p>Aquí se muestran los productos añadidos al carrito por el usuario.</p>
 
+            <?php
+                if (!empty($_SESSION['carrito_aviso'])):
+                    $avisoCarrito = $_SESSION['carrito_aviso'];
+                    unset($_SESSION['carrito_aviso']);
+            ?>
+                <div class="cart-feedback <?= ($avisoCarrito['tipo'] ?? '') === 'error' ? 'cart-feedback-error' : '' ?>"
+                     role="status"><?= htmlspecialchars((string)($avisoCarrito['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+            <?php endif; ?>
             <?php mostrarCarrito($conn, $id_usuario); ?>
 
         </div>
