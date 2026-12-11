@@ -55,6 +55,7 @@ function mostrarCarrito($conn, $id_usuario) {
                         p.fecha_caducidad,
                         p.precio,
                         p.unidad,
+                        c.nombre AS categoria,
                         vp.id_promocion,
                         vp.nombre_promocion,
                         vp.precio_con_descuento,
@@ -63,6 +64,7 @@ function mostrarCarrito($conn, $id_usuario) {
                         vp.valor_descuento
                     FROM carrito_detalle cd
                     JOIN productos p ON cd.id_producto = p.id_producto
+                    JOIN categoria_productos c ON c.id_categoria = p.id_categoria
                     LEFT JOIN v_productos_con_promocion vp
                         ON p.id_producto = vp.id_producto
                         AND vp.id_promocion = (
@@ -129,8 +131,10 @@ function mostrarCarrito($conn, $id_usuario) {
     foreach ($detalles as $index => $row) {
         $id_detalle = $row['id_detalle'];
         $cantidad = (int)$row['cantidad'];
-        $stock_total = (int)$row['stock_total'];
-        $productoVencido = !empty($row['fecha_caducidad']) && $row['fecha_caducidad'] < date('Y-m-d');
+        $esServicio = mb_strtolower((string)$row['categoria'], 'UTF-8') === 'servicios';
+        $stock_total = $esServicio ? 99 : (int)$row['stock_total'];
+        $productoVencido = !$esServicio && !empty($row['fecha_caducidad']) &&
+            $row['fecha_caducidad'] < date('Y-m-d');
         $noVendible = ($row['estado'] ?? '') !== 'activo' || $productoVencido;
         $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
 
@@ -198,10 +202,10 @@ function mostrarCarrito($conn, $id_usuario) {
                     <th>Nombre</th>
                     <th>Descripción</th>
                     <th>Unidad</th>
-                    <th>Cantidad</th>
                     <th>Precio</th>
                     <th>Subtotal</th>
-                    <th>Acción</th>
+                    <th>Cantidad</th>
+                    <th>Eliminar</th>
                 </tr>
             </thead>
             <tbody>";
@@ -239,7 +243,6 @@ function mostrarCarrito($conn, $id_usuario) {
     echo "</td>
             <td>{$descripcionSeguro}</td>
             <td>{$unidadSegura}</td>
-            <td>{$row['cantidad']}</td>
             <td>";
 
     // Mostrar precio
@@ -262,19 +265,42 @@ function mostrarCarrito($conn, $id_usuario) {
         echo "₡" . number_format($row['precio'], 2);
     }
 
+    $tokenSeguro = htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8');
+    $idDetalle = (int)$row['id_detalle'];
+    $cantidadFila = (int)$row['cantidad'];
+    $esServicioFila = mb_strtolower((string)$row['categoria'], 'UTF-8') === 'servicios';
+    $maxCantidad = $esServicioFila ? 99 : (int)$row['stock_total'];
+    $deshabilitarRestar = $cantidadFila <= 1 ? ' disabled aria-disabled="true"' : '';
+    $deshabilitarSumar = $cantidadFila >= $maxCantidad ? ' disabled aria-disabled="true"' : '';
+
     echo "</td>
             <td>₡" . number_format($subtotal, 2) . "</td>
-
             <td>
-                <form action='restar_carrito.php' method='POST' style='display:inline;'>
-                   <input type='hidden' name='id_detalle' value='{$row['id_detalle']}'>
-                   <input type='hidden' name='id_carrito' value='{$id_carrito}'>
-                   <input type='hidden' name='csrf_token' value='" . htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') . "'>
-
-                   <button type='submit' 
-                       style='background:#dc3545;color:white;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-weight:bold;'>
-                       -
-                   </button>
+              <div class='cart-quantity' aria-label='Cantidad del artículo {$nombreSeguro}'>
+                <form action='actualizar_carrito.php' method='post'>
+                  <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                  <input type='hidden' name='accion' value='restar'>
+                  <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                  <button type='submit' aria-label='Disminuir cantidad de {$nombreSeguro}' title='Restar una unidad'{$deshabilitarRestar}>−</button>
+                </form>
+                <span class='cart-quantity-number' aria-live='polite'>{$cantidadFila}</span>
+                <form action='actualizar_carrito.php' method='post'>
+                  <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                  <input type='hidden' name='accion' value='sumar'>
+                  <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                  <button type='submit' aria-label='Aumentar cantidad de {$nombreSeguro}' title='Agregar una unidad'{$deshabilitarSumar}>+</button>
+                </form>
+              </div>
+            </td>
+            <td>
+                <form action='actualizar_carrito.php' method='post'
+                      data-odonto-confirm='¿Eliminar este artículo del carrito?'>
+                    <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                    <input type='hidden' name='accion' value='eliminar'>
+                    <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                    <button class='cart-remove' type='submit' aria-label='Eliminar {$nombreSeguro} del carrito' title='Eliminar artículo'>
+                        Eliminar
+                    </button>
                 </form>
             </td>
           </tr>";
@@ -283,9 +309,9 @@ function mostrarCarrito($conn, $id_usuario) {
 // Mostrar fila del descuento si existen promociones
 if ($descuentoTotal > 0) {
     echo "<tr style='background:#fff3cd;'>
-            <td colspan='6' style='text-align:right;color:#856404;font-weight:bold;'>Descuento incluido en los precios:</td>
+            <td colspan='5' style='text-align:right;color:#856404;font-weight:bold;'>Descuento incluido en los precios:</td>
             <td style='color:#28a745;font-weight:bold;'>-₡" . number_format($descuentoTotal, 2) . "</td>
-            <td></td>
+            <td></td><td></td>
           </tr>";
 }
 
@@ -293,13 +319,13 @@ if ($descuentoTotal > 0) {
 $impuestoEstimado = round($totalGeneral * 0.13, 2);
 $totalPagar = round($totalGeneral + $impuestoEstimado, 2);
 echo "<tr><td colspan='6' style='text-align:right;'>Subtotal con descuentos:</td>
-        <td>₡" . number_format($totalGeneral, 2) . "</td><td></td></tr>";
+        <td>₡" . number_format($totalGeneral, 2) . "</td><td></td><td></td></tr>";
 echo "<tr><td colspan='6' style='text-align:right;'>IVA estimado (13 %):</td>
-        <td>₡" . number_format($impuestoEstimado, 2) . "</td><td></td></tr>";
+        <td>₡" . number_format($impuestoEstimado, 2) . "</td><td></td><td></td></tr>";
 echo "<tr style='font-weight:bold;background:#eef4ff;'>
         <td colspan='6' style='text-align:right;'>TOTAL A PAGAR (simulado):</td>
         <td>₡" . number_format($totalPagar, 2) . "</td>
-        <td></td>
+        <td></td><td></td>
       </tr>";
 
 echo "</tbody></table>";
@@ -328,6 +354,7 @@ $stmt2->close();
     <!-- ESTILOS CSS -->
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/carrito.css">
+    <link rel="stylesheet" href="../../assets/css/carrito-qty.css">
 </head>
 
 <body>
