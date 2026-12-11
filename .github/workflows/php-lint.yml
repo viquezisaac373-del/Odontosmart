@@ -40,6 +40,12 @@ jobs:
           --health-retries=15
     steps:
       - uses: actions/checkout@v4
+      - name: Set up PHP with MySQLi
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mysqli, mbstring
+          coverage: none
       - name: Install MySQL client
         run: sudo apt-get update && sudo apt-get install -y default-mysql-client
       - name: Import schema, procedures and views
@@ -59,3 +65,11 @@ jobs:
             echo "ERROR: se admitio una cita activa duplicada"
             exit 1
           fi
+
+      - name: Verify promotions and private purchases query
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: php tests/promociones_smoke.php
