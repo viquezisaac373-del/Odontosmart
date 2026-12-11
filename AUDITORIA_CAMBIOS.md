@@ -114,6 +114,87 @@ Se recomienda no superponer campañas durante la presentación.
    `PROMOCION_CREAR` y recorrer los resultados con Anterior/Siguiente.
 8. En móvil, comprobar el tamaño del modal y la facilidad para cerrarlo.
 
+## Segunda auditoría de lógica e interfaz — 11/12/2026
+
+### Problemas corregidos
+
+1. **Carrito de compras:** sustituimos el único botón de resta por controles
+   `− / cantidad / +` y un botón **Eliminar** independiente. La cantidad
+   mínima es una unidad; al restar desde uno no se borra el producto.
+   Las operaciones requieren POST + CSRF, comprueban el propietario y bloquean
+   los registros con `SELECT ... FOR UPDATE`.
+2. **GET sin mutaciones:** consultar el carrito ya no elimina productos
+   vencidos ni cambia cantidades por su cuenta. Si se agotan existencias,
+   se avisa y se bloquea el enlace al pago.
+3. **Carritos concurrentes:** agregar artículos bloquea la fila de usuario,
+   comprueba el stock y ejecuta el cambio dentro de una transacción.
+4. **Servicios:** las prestaciones clínicas no dependen de stock físico
+   para verse en catálogo o añadirse al carrito.
+5. **Mensajes:** nuevas ventanas modales locales con **fondo desenfocado**,
+   foco en el botón X y sin cierre accidental mediante fondo ni Escape.
+   Los errores POST se devuelven a su vista original mediante flash + 303;
+   los avisos del inicio de sesión y del registro público usan el mismo diseño.
+6. **Pago:** la pantalla de pago también puede abrirse en un modal desde
+   el carrito; la versión autónoma sigue disponible como respaldo.
+7. **Protección del importe:** al abrir el pago se guarda en la sesión un
+   presupuesto de 15 minutos con el total mostrado. Al procesar el pago se
+   compara el total actual, el usuario y el carrito. Si cambió una promoción
+   o la cantidad, no se realiza la venta y se solicita revisar el importe.
+8. **Contraseñas:** restablecimiento de contraseña y eliminación del token
+   dentro de una transacción única, con CSRF y token de un solo uso.
+   La solicitud de recuperación también exige POST y CSRF.
+9. **Bitácora:** se eliminó el desplegable interminable de eventos técnicos;
+   ahora presenta categorías como botones, búsqueda y paginación.
+10. **Protección de pruebas:** los scripts `tests/*.php` se restringen
+    a ejecución CLI y la carpeta `tests/` se bloquea mediante Apache.
+11. **Robustez CSRF:** valores malformados o arreglos son rechazados sin
+    lanzar errores PHP.
+
+### Nueva suite automática
+
+- `php-lint`: sintaxis de todos los PHP, además de los JavaScript
+  `factura-modal.js`, `dialogos.js` y `pago-modal.js`.
+- `mysql-schema-smoke`: importación y migraciones, permisos de facturas,
+  cálculo de promociones, renderizado de ticket, CSRF y cantidades de carrito.
+- `tests/carrito_smoke.php`: detecta si la vista GET modifica datos o
+  habilita pagar con cantidades superiores al stock.
+- `tests/checkout_quote_smoke.php`: contrasta subtotales, impuestos,
+  servicios y rechazo de productos sin existencias.
+- **Las pruebas automatizadas no ejecutan un navegador ni Laravel/Laragon
+  local: los modales y los flujos completos siguen requiriendo pruebas manuales.**
+
+### Casos críticos que deben probarse en Laragon
+
+1. Agregar dos unidades; restar a una; verificar que **sigue en el carrito**.
+   El botón «Eliminar» debe pedir confirmación, desenfocar el fondo y cerrarse
+   solo con X.
+2. Sumar hasta el límite del stock; verificar que no permita excederlo.
+3. Abrir «Confirmar pago»: debe aparecer modal con total de la compra.
+4. Abrir el pago y, en otra pestaña, desactivar la promoción; el pago debe
+   rechazar el importe anterior y devolver al carrito sin registrar una venta.
+5. Confirmar pago de prueba válido, sin tarjeta bancaria real; debe abrir
+   el ticket de la nueva factura.
+6. Desde otra sesión de cliente, intentar consultar un comprobante ajeno:
+   debe rechazarse.
+7. En Bitácora, usar **Ventas y pagos** y **Promociones**; buscar por
+   texto y cambiar de página; comprobar que no haya desplegable largo.
+8. Restablecer una contraseña de prueba; intentar reutilizar el mismo token:
+   debe resultar inválido.
+9. Probar el mismo flujo en portátil y móvil, incluyendo apertura e impresión
+   de factura y cierre con X de los modales.
+
+### Riesgos que siguen pendientes
+
+- La recuperación continúa siendo **local y de demostración**: no envía
+  correo real. El enlace mostrado no es apropiado para despliegue público.
+- Las operaciones de citas dependen parcialmente de procedimientos
+  almacenados que deberían reforzar dentro de la base las transiciones
+  y permisos para una instalación de producción.
+- El 13 % de impuesto uniforme es una simplificación del ejercicio; **no**
+  constituye cálculo fiscal válido para todas las prestaciones.
+- Sin pruebas manuales de todos los perfiles, concurrencia y seguridad,
+  **no es posible afirmar que el sistema esté libre de fallas**.
+
 ## Pruebas de aceptación obligatorias
 
 - Cliente A no puede ver factura de B ni modificar carrito de B.
