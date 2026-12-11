@@ -182,6 +182,19 @@ try {
     $impuestos = round($subtotal * 0.13, 2);
     $total = round($subtotal + $impuestos, 2);
 
+    // Rechazar un precio distinto del que el comprador vio en el formulario,
+    // por cambios de stock, carrito o promociones antes de enviar el pago.
+    $cotizacionAceptada = $_SESSION['checkout_quote'] ?? null;
+    if (!is_array($cotizacionAceptada) ||
+        (int)($cotizacionAceptada['id_usuario'] ?? 0) !== $id_usuario ||
+        (int)($cotizacionAceptada['id_carrito'] ?? 0) !== $id_carrito ||
+        (int)($cotizacionAceptada['created'] ?? 0) < time() - 900 ||
+        abs((float)($cotizacionAceptada['total'] ?? -1) - $total) > 0.005) {
+        throw new DomainException(
+            'El precio o el carrito cambió desde que abriste el pago. Revisá el total antes de confirmar.'
+        );
+    }
+
     $metodoPago = 'Tarjeta (simulada)';
     $estado = 1;
     $stmt = $conn->prepare('
@@ -274,6 +287,7 @@ try {
     $stmt->close();
 
     $conn->commit();
+    unset($_SESSION['checkout_quote']);
 
     // La bitácora es posterior al commit y nunca debe anular la venta confirmada.
     try {
@@ -301,5 +315,14 @@ try {
 } catch (Throwable $e) {
     try { $conn->rollback(); } catch (Throwable $ignored) {}
     error_log('Fallo de pago simulado: ' . $e->getMessage());
-    stopWithAlert('No se completó la operación. Verifique los datos, productos y existencias antes de reintentar.', 'Pago no procesado', 'error');
+    unset($_SESSION['checkout_quote']);
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Pago no procesado',
+        'mensaje' => $e instanceof DomainException
+            ? $e->getMessage()
+            : 'No se completó la operación. Revisá productos, disponibilidad e importes antes de volver a intentar.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
+    exit;
 }
