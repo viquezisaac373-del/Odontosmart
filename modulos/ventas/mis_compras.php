@@ -59,6 +59,8 @@ function escCompra($valor): string {
         .purchase-scroller {overflow-x:auto}
         .purchase-table {min-width:610px}
     </style>
+    <link rel="stylesheet" href="../../assets/css/factura-modal.css">
+    <script src="../../assets/js/factura-modal.js" defer></script>
 </head>
 <body>
 <?php include '../../views/sidebar.php'; ?>
@@ -99,7 +101,11 @@ function escCompra($valor): string {
                                 <td><?= escCompra($venta['metodo_pago']) ?></td>
                                 <td class="purchase-total">₡<?= number_format((float)$venta['total'], 2) ?></td>
                                 <td>
-                                    <a class="purchase-action" href="factura.php?id_venta=<?= (int)$venta['id_venta'] ?>">
+                                    <a class="purchase-action"
+                                       href="factura.php?id_venta=<?= (int)$venta['id_venta'] ?>"
+                                       data-factura-modal
+                                       data-factura-id="<?= (int)$venta['id_venta'] ?>"
+                                       aria-label="Ver comprobante #<?= (int)$venta['id_venta'] ?>">
                                         Ver factura
                                     </a>
                                 </td>
@@ -111,5 +117,6 @@ function escCompra($valor): string {
         <?php endif; ?>
     </section>
 </main>
+<?php include '../../views/factura_modal.php'; ?>
 </body>
 </html>
