@@ -104,6 +104,7 @@ function enlaceMenu(string $ruta, string $etiqueta, string $icono): void {
 ?>
 
 <link rel="stylesheet" href="/odontosmart/assets/css/modern.css">
+<link rel="stylesheet" href="/odontosmart/assets/css/dialogos.css">
 <div class="sidebar" aria-label="Navegación principal">
     <div class="sidebar-brand">
         <img src="/odontosmart/assets/img/odonto1.png" class="logo-sidebar" alt="Logo OdontoSmart">
@@ -153,6 +154,16 @@ function enlaceMenu(string $ruta, string $etiqueta, string $icono): void {
         <?php echo iconoMenu('salir'); ?><span class="nav-label">Cerrar sesión</span>
     </a>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="/odontosmart/assets/js/dialogos.js"></script>
+<?php
+// Mostrar en la vista de origen los mensajes de operaciones POST (sin páginas intermedias).
+if (!empty($_SESSION['odonto_flash']) && is_array($_SESSION['odonto_flash'])):
+    $odontoFlash = $_SESSION['odonto_flash'];
+    unset($_SESSION['odonto_flash']);
+?>
+<script id="odonto-flash" type="application/json"><?=
+    json_encode($odontoFlash, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS |
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+?></script>
+<?php endif; ?>
+<script src="/odontosmart/assets/js/dialogos.js" defer></script>
 
