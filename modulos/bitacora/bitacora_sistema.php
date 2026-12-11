@@ -1,116 +1,168 @@
 <?php
-// bitacora_sistema.php
-// Módulo de visualización de la bitácora del sistema.
-// Acceso exclusivo para el rol Administrador.
-
+// Bitácora de auditoría: consulta paginada y filtrada exclusiva para el administrador.
 session_start();
-require '../../config/conexion.php';
-
-/* Control de acceso por rol */
-$rol = $_SESSION['user']['role'] ?? null;
-if ($rol !== 'Administrador') {
-    header('Location: ../../auth/iniciar_sesion.php?error=' . urlencode('Acceso no autorizado'));
-    exit;
+if (!isset($_SESSION['user']['id_usuario']) ||
+    ($_SESSION['user']['role'] ?? '') !== 'Administrador') {
+    http_response_code(403);
+    exit('Acceso exclusivo del administrador.');
 }
-
-/* Obtener registros de bitácora*/
-$bitacoras = [];
-$errorCarga = false;
-
+require __DIR__ . '/../../config/conexion.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
+function auditEsc($valor): string {
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+$busqueda = trim((string)($_GET['q'] ?? ''));
+$busqueda = mb_substr($busqueda, 0, 100);
+$accion = trim((string)($_GET['accion'] ?? ''));
+$accion = mb_substr($accion, 0, 60);
+$pagina = filter_var($_GET['pagina'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+$porPagina = 25;
+
+$accionesDisponibles = [];
+$bitacoras = [];
+$totalRegistros = 0;
+$totalPaginas = 1;
+$errorCarga = false;
+
 try {
+    $accionesDisponibles = $conn->query("
+        SELECT DISTINCT accion FROM bitacoras WHERE accion IS NOT NULL
+        ORDER BY accion LIMIT 100
+    ")->fetch_all(MYSQLI_ASSOC);
+
+    $where = "
+        WHERE (? = '' OR b.accion = ?)
+          AND (? = '' OR (
+               b.accion LIKE ? OR b.modulo LIKE ? OR b.detalles LIKE ?
+               OR CONCAT_WS(' ',u.nombre,u.apellido1,u.apellido2) LIKE ?
+          ))
+    ";
+    $como = '%' . $busqueda . '%';
+    $count = $conn->prepare("
+        SELECT COUNT(*) AS n
+        FROM bitacoras b
+        LEFT JOIN usuarios u ON u.id_usuario = b.id_usuario
+        $where
+    ");
+    $count->bind_param('sssssss', $accion, $accion, $busqueda, $como, $como, $como, $como);
+    $count->execute();
+    $totalRegistros = (int)$count->get_result()->fetch_assoc()['n'];
+    $count->close();
+    $totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+    $pagina = min($pagina, $totalPaginas);
+    $offset = ($pagina - 1) * $porPagina;
 
     $sql = "
-        SELECT
-            b.id_bitacora,
-            b.fecha,
-            b.accion,
-            b.modulo,
-            b.ip,
-            b.user_agent,
-            b.detalles,
-            CONCAT(
-                u.nombre,
-                ' ',
-                COALESCE(u.apellido1, ''),
-                ' ',
-                COALESCE(u.apellido2, '')
-            ) AS usuario
+        SELECT b.id_bitacora, b.fecha, b.accion, b.modulo,
+               b.ip, b.detalles,
+               COALESCE(NULLIF(TRIM(CONCAT_WS(' ',u.nombre,u.apellido1,u.apellido2)),''),'Sistema') AS usuario
         FROM bitacoras b
-        LEFT JOIN usuarios u ON b.id_usuario = u.id_usuario
-        ORDER BY b.fecha DESC
-        LIMIT 200
+        LEFT JOIN usuarios u ON u.id_usuario = b.id_usuario
+        $where
+        ORDER BY b.fecha DESC, b.id_bitacora DESC
+        LIMIT ? OFFSET ?
     ";
-
-    $resultado = $conn->query($sql);
-    $bitacoras = $resultado->fetch_all(MYSQLI_ASSOC);
-
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param(
+        'sssssssii',
+        $accion, $accion, $busqueda, $como, $como, $como, $como,
+        $porPagina, $offset
+    );
+    $stmt->execute();
+    $bitacoras = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
 } catch (Throwable $e) {
     $errorCarga = true;
+    error_log('Error consultando bitácora: ' . $e->getMessage());
+}
+function auditPageLink(int $pagina, string $busqueda, string $accion): string {
+    return 'bitacora_sistema.php?' . http_build_query([
+        'q' => $busqueda, 'accion' => $accion, 'pagina' => $pagina,
+    ], '', '&', PHP_QUERY_RFC3986);
 }
 ?>
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bitácora del Sistema - OdontoSmart</title>
-
-    <!-- Favicon -->
-    <link rel="icon" href="/odontosmart/assets/img/odonto1.png">
-
-    <!-- Estilos -->
+    <link rel="icon" type="image/png" href="../../assets/img/odonto1.png">
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/bitacora_sistema.css">
-
-    
 </head>
-
 <body>
-<?php include('../../views/sidebar.php'); ?>
-
-
-<div class="content">
-
-    <h1 style="color:#69B7BF;">Bitácora del Sistema</h1>
-
-    <div class="seccion">
-        <table>
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Fecha</th>
-                    <th>Usuario</th>
-                    <th>Acción</th>
-                    <th>Módulo</th>
-                    <th>IP</th>
-                    <th>Detalles</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if ($errorCarga): ?>
-                <tr><td colspan="7">No se pudo cargar la bitácora. Actualice la página.</td></tr>
-                <?php elseif (!$bitacoras): ?>
-                <tr><td colspan="7">No existen eventos registrados.</td></tr>
-                <?php endif; ?>
-                <?php foreach ($bitacoras as $b): ?>
-                <tr>
-                    <td><?= $b['id_bitacora'] ?></td>
-                    <td><?= $b['fecha'] ?></td>
-                    <td><?= htmlspecialchars($b['usuario'] ?? 'Sistema') ?></td>
-                    <td><?= htmlspecialchars($b['accion']) ?></td>
-                    <td><?= htmlspecialchars($b['modulo'] ?? '-') ?></td>
-                    <td><?= htmlspecialchars($b['ip'] ?? '-') ?></td>
-                    <td><?= htmlspecialchars($b['detalles'] ?? '-') ?></td>
-                </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-
-</div>
-
-
+<?php include '../../views/sidebar.php'; ?>
+<main class="content">
+    <header class="audit-header">
+        <div>
+            <h1>Bitácora del sistema</h1>
+            <p>Consulta de eventos de acceso, ventas, citas, inventario y promociones.</p>
+        </div>
+        <span class="audit-count"><?= number_format($totalRegistros) ?> eventos encontrados</span>
+    </header>
+    <section class="seccion audit-section">
+        <form action="bitacora_sistema.php" method="get" class="audit-filters">
+            <label>
+                Buscar
+                <input name="q" type="search" maxlength="100" value="<?= auditEsc($busqueda) ?>"
+                       placeholder="Usuario, acción, módulo o detalle">
+            </label>
+            <label>
+                Tipo de evento
+                <select name="accion">
+                    <option value="">Todas las acciones</option>
+                    <?php foreach ($accionesDisponibles as $item): ?>
+                    <option value="<?= auditEsc($item['accion']) ?>"
+                        <?= $accion === $item['accion'] ? 'selected' : '' ?>><?= auditEsc($item['accion']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <div class="audit-filter-actions">
+                <button type="submit" class="audit-btn">Filtrar</button>
+                <a href="bitacora_sistema.php" class="audit-btn audit-clear">Limpiar</a>
+            </div>
+        </form>
+        <?php if ($errorCarga): ?>
+            <p class="audit-state" role="alert">No se pudo consultar la bitácora. Verificá la conexión y actualizá.</p>
+        <?php elseif (!$bitacoras): ?>
+            <p class="audit-state">No se encontraron eventos con los filtros seleccionados.</p>
+        <?php else: ?>
+            <div class="audit-table-scroll">
+                <table class="audit-table">
+                    <thead><tr>
+                        <th>ID</th><th>Fecha y hora</th><th>Usuario</th><th>Acción</th>
+                        <th>Módulo</th><th>IP</th><th>Detalles</th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($bitacoras as $evento): ?>
+                        <tr>
+                            <td class="audit-numeric">#<?= (int)$evento['id_bitacora'] ?></td>
+                            <td class="audit-date"><?= auditEsc($evento['fecha']) ?></td>
+                            <td><?= auditEsc($evento['usuario']) ?></td>
+                            <td><span class="audit-action"><?= auditEsc($evento['accion']) ?></span></td>
+                            <td class="audit-module"><?= auditEsc($evento['modulo'] ?: '-') ?></td>
+                            <td class="audit-ip"><?= auditEsc($evento['ip'] ?: '-') ?></td>
+                            <td class="audit-details"><?= auditEsc($evento['detalles'] ?: '-') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <nav class="audit-pagination" aria-label="Páginas de la bitácora">
+                <span>Página <?= (int)$pagina ?> de <?= (int)$totalPaginas ?> · <?= (int)$porPagina ?> por página</span>
+                <div>
+                    <?php if ($pagina > 1): ?>
+                        <a href="<?= auditEsc(auditPageLink($pagina - 1, $busqueda, $accion)) ?>">Anterior</a>
+                    <?php endif; ?>
+                    <?php if ($pagina < $totalPaginas): ?>
+                        <a href="<?= auditEsc(auditPageLink($pagina + 1, $busqueda, $accion)) ?>">Siguiente</a>
+                    <?php endif; ?>
+                </div>
+            </nav>
+        <?php endif; ?>
+    </section>
+</main>
 </body>
 </html>
