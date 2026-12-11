@@ -43,6 +43,41 @@ con pagos simulados. No sustituye pruebas de seguridad, integración y concurren
   solo en logs; valores locales originales siguen como predeterminados.
 - Interfaz: menú sin emojis, iconos SVG y hojas de estilo compartidas.
 
+## Nuevas pantallas de ventas y promoción
+
+- **Cliente > Mis compras:** `modulos/ventas/mis_compras.php` muestra únicamente
+  las compras del usuario autenticado y permite abrir sus facturas.
+- **Administrador > Promociones:** `modulos/ventas/gestion_promociones.php`
+  crea campañas con descuento porcentual o monto fijo, selecciona productos,
+  define fechas de inicio/fin y activa o desactiva campañas existentes.
+- Los descuentos se aplican automáticamente a través de la vista SQL
+  `v_productos_con_promocion` en el carrito y al procesar la venta.
+- El pago/facturación muestra subtotal antes del descuento, descuento y
+  subtotal con descuento sin restar el importe dos veces.
+- El historial de ventas ahora distingue un histórico general de los totales
+  diarios, semanales y mensuales; la columna de usuario no se llama vendedor.
+- No requieren migración SQL nueva: reutilizan las tablas `promociones`,
+  `promocion_productos` y `ventas` existentes.
+
+### Prueba manual de RF-19
+
+1. Ir como administrador a **Promociones**.
+2. Crear una campaña de **10 %** para **Guantes de Látex**, con fecha de inicio
+   anterior al momento de la prueba y vencimiento futuro, sin solapar otras
+   promociones del mismo producto.
+3. Como cliente, agregar una unidad (precio habitual ₡3.500) al carrito:
+   subtotal esperado ₡3.150; impuesto simulado al 13 % ₡409,50 y total ₡3.559,50.
+4. Probar cancelación de la compra y, si corresponde, procesar una compra simulada.
+   Verificar el desglose de descuento en la factura y en la base de datos.
+5. Como administrador, **Desactivar** la campaña y confirmar que el precio base
+   vuelve a aplicarse a carritos/ventas posteriores.
+6. Como cliente, revisar **Mis compras**. Probar acceso directo a
+   `factura.php?id_venta=` con una venta de otra cuenta: debe rechazarse.
+
+**Nota:** cuando coinciden varias campañas para un artículo, el código elige
+la promoción vigente con mayor `id_promocion`, sin acumular descuentos.
+Se recomienda no superponer campañas durante la presentación.
+
 ## Pruebas de aceptación obligatorias
 
 - Cliente A no puede ver factura de B ni modificar carrito de B.
