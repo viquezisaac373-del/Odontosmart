@@ -115,6 +115,8 @@ $menos_vendidos = $conn->query($sql_bottom);
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/historial_ventas.css">
     
+    <link rel="stylesheet" href="../../assets/css/factura-modal.css">
+    <script src="../../assets/js/factura-modal.js" defer></script>
 </head>
 <body>
     <?php include('../../views/sidebar.php'); ?>
@@ -199,9 +201,11 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <td><?php echo htmlspecialchars((string)$venta['metodo_pago'], ENT_QUOTES, 'UTF-8'); ?></td>
                         <td>₡<?php echo number_format($venta['total'], 2); ?></td>
                         <td>
-                           <a class="btn-ver" href="admin_factura.php?id_venta=<?php echo $venta['id_venta']; ?>" target="_blank">
-                            Ver Factura
-                          </a>
+                           <a class="btn-ver"
+                              href="admin_factura.php?id_venta=<?= (int)$venta['id_venta'] ?>"
+                              data-factura-modal
+                              data-factura-id="<?= (int)$venta['id_venta'] ?>"
+                              aria-label="Ver comprobante #<?= (int)$venta['id_venta'] ?>">Ver factura</a>
                         </td>
                     </tr>
                     <?php endwhile; ?>
@@ -255,5 +259,6 @@ $menos_vendidos = $conn->query($sql_bottom);
 
     </div>
 
+<?php include '../../views/factura_modal.php'; ?>
 </body>
 </html>
