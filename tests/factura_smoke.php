@@ -1,4 +1,9 @@
 <?php
+// Protección: estas pruebas no deben poder ejecutarse desde Apache.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Acceso denegado.');
+}
 // Integración de lectura, privacidad y renderizado de comprobantes.
 // Ejecutar únicamente en la base temporal de GitHub Actions, NO en producción.
 declare(strict_types=1);
