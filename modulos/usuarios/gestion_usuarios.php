@@ -67,6 +67,10 @@ try {
             $mensaje = "Todos los campos obligatorios deben estar completos.";
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $mensaje = "Correo electrónico inválido.";
+        } elseif (!in_array($id_rol, [1, 2, 3, 4], true)) {
+            $mensaje = "Seleccioná un rol válido.";
+        } elseif ($id_usuario === (int)($_SESSION['user']['id_usuario'] ?? 0) && $id_rol !== 1) {
+            $mensaje = "No podés quitarte el rol Administrador desde tu propia sesión.";
         } else {
 
             // Llamar al SP sp_actualizar_usuario
