@@ -10,6 +10,7 @@ if (!isset($_SESSION['user']['id_usuario']) ||
 
 require '../../config/conexion.php';
 require_once __DIR__ . '/../../config/csrf.php';
+date_default_timezone_set('America/Costa_Rica');
 
 function escPromo($valor): string {
     return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
@@ -64,19 +65,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 // Nunca permitir asociar servicios, productos inexistentes o inactivos.
                 $stmtProd = $conn->prepare("
-                    SELECT p.id_producto
+                    SELECT p.id_producto, p.precio
                     FROM productos p
                     INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
                     WHERE p.id_producto = ? AND p.estado = 'activo'
                       AND LOWER(c.nombre) <> 'servicios'
+                      AND (p.fecha_caducidad IS NULL OR p.fecha_caducidad >= CURDATE())
                     LIMIT 1
                 ");
                 foreach ($ids as $idProducto) {
                     $stmtProd->bind_param('i', $idProducto);
                     $stmtProd->execute();
-                    if (!$stmtProd->get_result()->fetch_assoc()) {
+                    $productoValidado = $stmtProd->get_result()->fetch_assoc();
+                    if (!$productoValidado) {
                         throw new InvalidArgumentException(
                             'Uno de los productos seleccionados no está disponible.'
+                        );
+                    }
+                    if ($tipo === 'monto_fijo' && $valor > (float)$productoValidado['precio']) {
+                        throw new InvalidArgumentException(
+                            'El descuento fijo no puede superar el precio de un producto seleccionado.'
                         );
                     }
                 }
@@ -170,6 +178,7 @@ try {
         FROM productos p
         INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
         WHERE p.estado = 'activo' AND LOWER(c.nombre) <> 'servicios'
+          AND (p.fecha_caducidad IS NULL OR p.fecha_caducidad >= CURDATE())
         ORDER BY c.nombre, p.nombre
     ")->fetch_all(MYSQLI_ASSOC);
     $promociones = $conn->query("
