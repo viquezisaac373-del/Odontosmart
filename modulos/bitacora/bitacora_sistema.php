@@ -14,27 +14,41 @@ function auditEsc($valor): string {
 }
 $busqueda = isset($_GET['q']) && is_string($_GET['q'])
     ? mb_substr(trim($_GET['q']), 0, 100) : '';
-$accion = isset($_GET['accion']) && is_string($_GET['accion'])
-    ? mb_substr(trim($_GET['accion']), 0, 60) : '';
+$grupo = isset($_GET['grupo']) && is_string($_GET['grupo'])
+    ? trim($_GET['grupo']) : '';
+$grupos = [
+    '' => 'Todos los eventos',
+    'accesos' => 'Accesos y sesiones',
+    'ventas' => 'Ventas y pagos',
+    'citas' => 'Citas y atención',
+    'inventario' => 'Inventario',
+    'usuarios' => 'Usuarios',
+    'promociones' => 'Promociones',
+];
+if (!array_key_exists($grupo, $grupos)) $grupo = '';
 $pagina = isset($_GET['pagina']) && is_scalar($_GET['pagina'])
     ? (filter_var($_GET['pagina'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1)
     : 1;
 $porPagina = 25;
 
-$accionesDisponibles = [];
 $bitacoras = [];
 $totalRegistros = 0;
 $totalPaginas = 1;
 $errorCarga = false;
 
 try {
-    $accionesDisponibles = $conn->query("
-        SELECT DISTINCT accion FROM bitacoras WHERE accion IS NOT NULL
-        ORDER BY accion LIMIT 100
-    ")->fetch_all(MYSQLI_ASSOC);
-
+    // Opciones de filtro fijas: nunca se inserta SQL proveniente de GET.
+    $filtros = [
+        '' => '1=1',
+        'accesos' => "(b.modulo = 'login' OR b.accion REGEXP 'LOGIN|LOGOUT|PASSWORD|RECOVERY')",
+        'ventas' => "(b.modulo LIKE '%ventas%' OR b.accion REGEXP 'VENTA|SALES|CART|SERVICE_ERROR')",
+        'citas' => "(b.modulo LIKE '%citas%' OR b.accion REGEXP 'cita|CITA|ATENCION|LLEGADA')",
+        'inventario' => "(b.modulo LIKE '%inventario%' OR b.accion REGEXP 'Producto creado|PRODUCTO')",
+        'usuarios' => "(b.modulo LIKE '%usuarios%' OR b.accion REGEXP 'USUARIO|Usuario|usuario')",
+        'promociones' => "(b.modulo LIKE '%promociones%' OR b.accion LIKE 'PROMOCION%')",
+    ];
     $where = "
-        WHERE (? = '' OR b.accion = ?)
+        WHERE {$filtros[$grupo]}
           AND (? = '' OR (
                b.accion LIKE ? OR b.modulo LIKE ? OR b.detalles LIKE ?
                OR CONCAT_WS(' ',u.nombre,u.apellido1,u.apellido2) LIKE ?
@@ -47,7 +61,7 @@ try {
         LEFT JOIN usuarios u ON u.id_usuario = b.id_usuario
         $where
     ");
-    $count->bind_param('sssssss', $accion, $accion, $busqueda, $como, $como, $como, $como);
+    $count->bind_param('sssss', $busqueda, $como, $como, $como, $como);
     $count->execute();
     $totalRegistros = (int)$count->get_result()->fetch_assoc()['n'];
     $count->close();
@@ -67,9 +81,8 @@ try {
     ";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param(
-        'sssssssii',
-        $accion, $accion, $busqueda, $como, $como, $como, $como,
-        $porPagina, $offset
+        'sssssii',
+        $busqueda, $como, $como, $como, $como, $porPagina, $offset
     );
     $stmt->execute();
     $bitacoras = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -78,9 +91,9 @@ try {
     $errorCarga = true;
     error_log('Error consultando bitácora: ' . $e->getMessage());
 }
-function auditPageLink(int $pagina, string $busqueda, string $accion): string {
+function auditPageLink(int $pagina, string $busqueda, string $grupo): string {
     return 'bitacora_sistema.php?' . http_build_query([
-        'q' => $busqueda, 'accion' => $accion, 'pagina' => $pagina,
+        'q' => $busqueda, 'grupo' => $grupo, 'pagina' => $pagina,
     ], '', '&', PHP_QUERY_RFC3986);
 }
 ?>
@@ -112,12 +125,11 @@ function auditPageLink(int $pagina, string $busqueda, string $accion): string {
                        placeholder="Usuario, acción, módulo o detalle">
             </label>
             <label>
-                Tipo de evento
-                <select name="accion">
-                    <option value="">Todas las acciones</option>
-                    <?php foreach ($accionesDisponibles as $item): ?>
-                    <option value="<?= auditEsc($item['accion']) ?>"
-                        <?= $accion === $item['accion'] ? 'selected' : '' ?>><?= auditEsc($item['accion']) ?></option>
+                Categoría
+                <select name="grupo">
+                    <?php foreach ($grupos as $clave => $nombreGrupo): ?>
+                    <option value="<?= auditEsc($clave) ?>"
+                        <?= $grupo === $clave ? 'selected' : '' ?>><?= auditEsc($nombreGrupo) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
@@ -156,10 +168,10 @@ function auditPageLink(int $pagina, string $busqueda, string $accion): string {
                 <span>Página <?= (int)$pagina ?> de <?= (int)$totalPaginas ?> · <?= (int)$porPagina ?> por página</span>
                 <div>
                     <?php if ($pagina > 1): ?>
-                        <a href="<?= auditEsc(auditPageLink($pagina - 1, $busqueda, $accion)) ?>">Anterior</a>
+                        <a href="<?= auditEsc(auditPageLink($pagina - 1, $busqueda, $grupo)) ?>">Anterior</a>
                     <?php endif; ?>
                     <?php if ($pagina < $totalPaginas): ?>
-                        <a href="<?= auditEsc(auditPageLink($pagina + 1, $busqueda, $accion)) ?>">Siguiente</a>
+                        <a href="<?= auditEsc(auditPageLink($pagina + 1, $busqueda, $grupo)) ?>">Siguiente</a>
                     <?php endif; ?>
                 </div>
             </nav>
