@@ -286,7 +286,7 @@ if ($hayProductoInvalido) {
     echo "<p class='cart-stock-warning' role='alert'>No podés continuar al pago hasta resolver los artículos no disponibles.</p>";
 } else {
     echo "<div class='cart-payment-action'>
-            <a href='pagar.php' class='cart-checkout'>Confirmar pago</a>
+            <a href='pagar.php' class='cart-checkout' data-pago-modal>Confirmar pago</a>
           </div>";
 }
 
@@ -306,6 +306,8 @@ $stmt2->close();
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/carrito.css">
     <link rel="stylesheet" href="../../assets/css/carrito-qty.css">
+    <link rel="stylesheet" href="../../assets/css/pago-modal.css">
+    <script src="../../assets/js/pago-modal.js" defer></script>
 </head>
 
 <body>
@@ -329,5 +331,6 @@ $stmt2->close();
         </div>
     </div>
 
+<?php include '../../views/pago_modal.php'; ?>
 </body>
 </html>
