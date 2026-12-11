@@ -29,3 +29,28 @@
 .audit-state{padding:28px;text-align:center;color:#6b808a;background:#f7fafb;border-radius:9px}
 @media(max-width:780px){.audit-header{align-items:flex-start}.audit-section{padding:14px!important}.audit-filters{gap:10px}}
 @media print{.sidebar,.audit-filters,.audit-pagination{display:none!important}.content{margin:0!important;padding:0!important}.audit-table{min-width:0}.audit-table th,.audit-table td{font-size:9px;padding:5px}}
+
+/* Filtros visuales compactos en vez de desplegables con nombres técnicos. */
+.audit-tabs{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  padding:0 0 18px;margin:0 0 19px;border-bottom:1px solid #e6edef;
+}
+.audit-tab{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:9px 13px;min-height:36px;border:1px solid #d9e7e9;
+  border-radius:999px;background:#f7fafb;color:#58717b;
+  font:650 12px/1.2 system-ui,sans-serif;text-decoration:none;
+  transition:background-color .15s,color .15s,border-color .15s;
+}
+.audit-tab:hover{background:#eaf4f5;color:#247687}
+.audit-tab-active,.audit-tab-active:hover{
+  background:#277f8c;color:#fff;border-color:#277f8c;box-shadow:0 2px 9px rgba(42,127,140,.14);
+}
+.audit-tab:focus-visible{outline:3px solid #7dced8;outline-offset:2px}
+.audit-filters label{flex:1 1 360px}
+.audit-filters input[type=search] {min-width:min(440px,60vw)}
+@media(max-width:600px){
+ .audit-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:14px;scrollbar-width:thin}
+ .audit-tab{flex:none}
+ .audit-filters input[type=search]{min-width:0;width:100%}
+}
