@@ -1,11 +1,11 @@
 <?php
+// Contrato del importe visible frente al pago real. Base temporal de CI.
+declare(strict_types=1);
 // Protección: estas pruebas no deben poder ejecutarse desde Apache.
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Acceso denegado.');
 }
-// Contrato del importe visible frente al pago real. Base temporal de CI.
-declare(strict_types=1);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $conn = new mysqli(
     getenv('ODONTOSMART_DB_HOST') ?: '127.0.0.1',
