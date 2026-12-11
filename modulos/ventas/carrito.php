@@ -270,12 +270,12 @@ if ($descuentoTotal > 0) {
 // Mostrar desglose consistente con el pago simulado (IVA de demostración del 13 %).
 $impuestoEstimado = round($totalGeneral * 0.13, 2);
 $totalPagar = round($totalGeneral + $impuestoEstimado, 2);
-echo "<tr><td colspan='6' style='text-align:right;'>Subtotal con descuentos:</td>
+echo "<tr><td colspan='5' style='text-align:right;'>Subtotal con descuentos:</td>
         <td>₡" . number_format($totalGeneral, 2) . "</td><td></td><td></td></tr>";
-echo "<tr><td colspan='6' style='text-align:right;'>IVA estimado (13 %):</td>
+echo "<tr><td colspan='5' style='text-align:right;'>IVA estimado (13 %):</td>
         <td>₡" . number_format($impuestoEstimado, 2) . "</td><td></td><td></td></tr>";
 echo "<tr style='font-weight:bold;background:#eef4ff;'>
-        <td colspan='6' style='text-align:right;'>TOTAL A PAGAR (simulado):</td>
+        <td colspan='5' style='text-align:right;'>TOTAL A PAGAR (simulado):</td>
         <td>₡" . number_format($totalPagar, 2) . "</td>
         <td></td><td></td>
       </tr>";
