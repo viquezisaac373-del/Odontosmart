@@ -73,3 +73,10 @@ jobs:
           ODONTOSMART_DB_PASSWORD: root
           ODONTOSMART_DB_NAME: odontosmart_db
         run: php tests/promociones_smoke.php
+      - name: Verify invoice permissions and ticket template
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: php tests/factura_smoke.php
