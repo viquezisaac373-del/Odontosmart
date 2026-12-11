@@ -7,6 +7,19 @@ require '../config/csrf.php';
 
 $csrf_token = generate_csrf_token();
 
+// Mensajes de autenticación en el modal local; nunca ejecutar HTML recibido por GET.
+$mensajeLogin = null;
+if (!empty($_SESSION['odonto_flash']) && is_array($_SESSION['odonto_flash'])) {
+    $mensajeLogin = $_SESSION['odonto_flash'];
+    unset($_SESSION['odonto_flash']);
+} elseif (isset($_GET['error']) && is_string($_GET['error'])) {
+    $mensajeLogin = ['titulo' => 'Inicio de sesión', 'mensaje' => mb_substr($_GET['error'], 0, 280), 'tipo' => 'error'];
+} elseif (isset($_GET['info']) && is_string($_GET['info'])) {
+    $mensajeLogin = ['titulo' => 'Aviso', 'mensaje' => mb_substr($_GET['info'], 0, 280), 'tipo' => 'success'];
+} elseif (($_GET['reset'] ?? '') === '1') {
+    $mensajeLogin = ['titulo' => 'Contraseña actualizada', 'mensaje' => 'Ya podés iniciar sesión con tu nueva contraseña.', 'tipo' => 'success'];
+}
+
 // Si ya hay sesión activa, redirige a la vista protegida
 if (!empty($_SESSION['user'])) {
     header('Location: protegido.php');
@@ -30,6 +43,8 @@ if (!empty($_SESSION['user'])) {
 
     <!-- Estilos de esta página -->
     <link rel="stylesheet" href="../assets/css/iniciar_sesion.css">
+    <link rel="stylesheet" href="../assets/css/dialogos.css">
+    <script src="../assets/js/dialogos.js" defer></script>
 </head>
 
 <body class="login-page">
@@ -44,23 +59,7 @@ if (!empty($_SESSION['user'])) {
                 <div class="card shadow p-3 p-sm-4">
                     <h2 class="text-center mb-4 fs-3"><strong>Iniciar sesión</strong></h2>
 
-                    <!-- Mensajes (igual que antes) -->
-                    <?php if (!empty($_GET['error'])): ?>
-                        <div class="alert alert-danger text-center" role="alert">
-                            <?= htmlspecialchars($_GET['error']) ?>
-                        </div>
-                    <?php elseif (!empty($_GET['info'])): ?>
-                        <div class="alert alert-success text-center" role="alert">
-                            <?= htmlspecialchars($_GET['info']) ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if (!empty($_GET['reset']) && $_GET['reset'] == '1'): ?>
-                        <div class="alert alert-success alert-dismissible fade show text-center" role="alert">
-                            <strong>Contraseña actualizada correctamente.</strong> Ya puedes iniciar sesión.
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-                        </div>
-                    <?php endif; ?>
+                    <noscript><p class="alert alert-warning">Activá JavaScript para visualizar los avisos del sistema.</p></noscript>
 
                     <!-- Formulario (igual que antes) -->
                     <form method="POST" action="autenticar.php">
@@ -98,6 +97,12 @@ if (!empty($_SESSION['user'])) {
         </div>
     </main>
 
+    <?php if ($mensajeLogin): ?>
+        <script id="odonto-flash" type="application/json"><?=
+            json_encode($mensajeLogin, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT |
+                JSON_HEX_APOS | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+        ?></script>
+    <?php endif; ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -194,6 +194,8 @@ try {
 
     <!-- Estilos de esta página -->
     <link rel="stylesheet" href="../../assets/css/crear_usuarios.css">
+    <link rel="stylesheet" href="../../assets/css/dialogos.css">
+    <script src="../../assets/js/dialogos.js" defer></script>
 </head>
 
 <body class="bg-light">
@@ -210,15 +212,13 @@ try {
 
                 <h3 class="text-center mb-4"><strong>Crear Usuario</strong></h3>
 
-                <?php if (isset($success)): ?>
-                    <div class="alert alert-success text-center">
-                        <?= htmlspecialchars($success) ?>
-                    </div>
-                <?php elseif (isset($error)): ?>
-                    <div class="alert alert-danger text-center">
-                        <?= htmlspecialchars($error) ?>
-                    </div>
-                <?php endif; ?>
+                <noscript>
+                    <?php if (isset($success) || isset($error)): ?>
+                        <div class="alert alert-info" role="status"><?=
+                            htmlspecialchars((string)($success ?? $error), ENT_QUOTES, 'UTF-8')
+                        ?></div>
+                    <?php endif; ?>
+                </noscript>
 
                 <form method="POST" action="" class="form-grid">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -446,5 +446,15 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 
+<?php if (isset($success) || isset($error)): ?>
+<script id="odonto-flash" type="application/json"><?=
+    json_encode([
+        'titulo' => isset($success) ? 'Cuenta creada' : 'Revisá el formulario',
+        'mensaje' => (string)($success ?? $error),
+        'tipo' => isset($success) ? 'success' : 'warning'
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS |
+       JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+?></script>
+<?php endif; ?>
 </body>
 </html>

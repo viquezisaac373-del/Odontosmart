@@ -60,6 +60,24 @@ if (
     exit;
 }
 
+// Limitar intentos fallidos desde la misma IP (defensa básica para esta app).
+// En despliegue público también debe existir limitación en Apache/WAF.
+$stmtRate = $conn->prepare("
+    SELECT COUNT(*) AS intentos
+    FROM bitacoras
+    WHERE ip = ?
+      AND accion IN ('LOGIN_FAIL', 'LOGIN_INVALID')
+      AND fecha >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+");
+$stmtRate->bind_param('s', $ip);
+$stmtRate->execute();
+$rate = $stmtRate->get_result()->fetch_assoc();
+$stmtRate->close();
+if ((int)($rate['intentos'] ?? 0) >= 15) {
+    header('Location: iniciar_sesion.php?error=' . urlencode('Demasiados intentos. Inténtelo nuevamente más tarde.'));
+    exit;
+}
+
 // Obtiene y limpia los datos del formulario
 $email    = trim($_POST['email']    ?? '');
 $password =       $_POST['password'] ?? '';

@@ -1,43 +1,56 @@
-/* Estilos del módulo Bitácora del Sistema */
-/* Estilos base de la página */
-body {
-    font-family: 'Roboto', Arial, sans-serif;
-    margin: 0;
-    padding: 0;
-    background: #f5f5f5;
-}
+/* Bitácora OdontoSmart — tabla consultable y responsive. */
+.audit-header{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:20px}
+.audit-header h1{margin:0 0 6px;color:#2a8290}
+.audit-header p{margin:0;color:#647b87;font-size:14px}
+.audit-count{font-weight:650;font-size:13px;background:#e8f4f5;color:#327e89;padding:9px 13px;border-radius:30px;white-space:nowrap}
+.audit-section{padding:24px!important}
+.audit-filters{display:flex;align-items:flex-end;gap:15px;flex-wrap:wrap;margin:0 0 20px}
+.audit-filters label{font-size:12px;color:#455e6c;font-weight:700;display:flex;flex-direction:column;gap:7px;flex:1 1 235px;min-width:180px}
+.audit-filters input,.audit-filters select{background:#fff;padding:11px 12px;border:1px solid #d5e2e6;border-radius:8px;color:#233b47;font:400 13px system-ui,sans-serif;max-width:none}
+.audit-filters input:focus-visible,.audit-filters select:focus-visible{outline:2px solid #85c8d0;outline-offset:1px}
+.audit-filter-actions{display:flex;gap:8px;align-items:center}
+.audit-btn{border:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;min-height:41px;padding:10px 16px;background:#297e8c;color:#fff;text-decoration:none;font:650 13px system-ui,sans-serif;cursor:pointer}
+.audit-btn.audit-clear{color:#426473;background:#e8eff2}
+.audit-table-scroll{width:100%;overflow:auto;border:1px solid #e3ecef;border-radius:10px}
+.audit-table{width:100%;min-width:920px;border-collapse:collapse;margin:0}
+.audit-table th{background:#edf5f6;color:#405d68;border:0;border-bottom:1px solid #d9e8ed;text-align:left;padding:13px 12px;font-size:12px;white-space:nowrap}
+.audit-table td{border:0;border-bottom:1px solid #e9eef1;padding:12px;vertical-align:top;color:#344d5a;font-size:12.5px;line-height:1.5}
+.audit-table tr:last-child td{border-bottom:0}
+.audit-table tr:nth-child(2n){background:#fafcfd}
+.audit-table tr:hover{background:#eff8f9}
+.audit-numeric{color:#67818c;font-variant-numeric:tabular-nums;white-space:nowrap}
+.audit-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.audit-action{display:inline-block;max-width:190px;border-radius:6px;padding:4px 8px;background:#eaf5f5;color:#296e79;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.audit-module,.audit-details{max-width:300px;overflow-wrap:anywhere}
+.audit-ip{white-space:nowrap;color:#657e8a}
+.audit-pagination{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center;margin-top:18px;color:#627d89;font-size:12px}
+.audit-pagination div{display:flex;gap:10px}
+.audit-pagination a{padding:8px 13px;border:1px solid #d2e3e7;border-radius:8px;text-decoration:none;color:#247b8b;background:#fff;font-weight:650}
+.audit-state{padding:28px;text-align:center;color:#6b808a;background:#f7fafb;border-radius:9px}
+@media(max-width:780px){.audit-header{align-items:flex-start}.audit-section{padding:14px!important}.audit-filters{gap:10px}}
+@media print{.sidebar,.audit-filters,.audit-pagination{display:none!important}.content{margin:0!important;padding:0!important}.audit-table{min-width:0}.audit-table th,.audit-table td{font-size:9px;padding:5px}}
 
-.content {
-    margin-left: 240px;
-    padding: 20px;
+/* Filtros visuales compactos en vez de desplegables con nombres técnicos. */
+.audit-tabs{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  padding:0 0 18px;margin:0 0 19px;border-bottom:1px solid #e6edef;
 }
-
-.seccion {
-    background: linear-gradient(to bottom right, #f5f9fc, #8ef2ffff);
-    padding: 20px;
-    margin: 15px 0;
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+.audit-tab{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:9px 13px;min-height:36px;border:1px solid #d9e7e9;
+  border-radius:999px;background:#f7fafb;color:#58717b;
+  font:650 12px/1.2 system-ui,sans-serif;text-decoration:none;
+  transition:background-color .15s,color .15s,border-color .15s;
 }
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 15px 0;
+.audit-tab:hover{background:#eaf4f5;color:#247687}
+.audit-tab-active,.audit-tab-active:hover{
+  background:#277f8c;color:#fff;border-color:#277f8c;box-shadow:0 2px 9px rgba(42,127,140,.14);
 }
-
-th, td {
-    padding: 12px;
-    text-align: left;
-    border-bottom: 1px solid #ddd;
+.audit-tab:focus-visible{outline:3px solid #7dced8;outline-offset:2px}
+.audit-filters label{flex:1 1 360px}
+.audit-filters input[type=search] {min-width:min(440px,60vw)}
+@media(max-width:600px){
+ .audit-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:14px;scrollbar-width:thin}
+ .audit-tab{flex:none}
+ .audit-filters input[type=search]{min-width:0;width:100%}
 }
-
-th {
-    background: #69B7BF;
-    color: white;
-}
-
-tr:hover {
-    background: #f5f5f5;
-}
-

@@ -1,113 +1,125 @@
-<?php 
+<?php
+// Agregar artículos al carrito con bloqueo por usuario y validación de stock.
+declare(strict_types=1);
 session_start();
+require __DIR__ . '/../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
-
-
-/*Validar rol permitido */
-$rol = $_SESSION['user']['role'] ?? null;
-$rolesPermitidos = ['Administrador','Cliente']; // ej.
-
-if (!in_array($rol, $rolesPermitidos)) {
-    // Aquí decides a dónde mandarlo: login, home o protegido.
-    // Si quieres mandarlo al login:
-    header('Location: ../../auth/iniciar_sesion.php?error=' . urlencode('Debes iniciar sesión o registrarte.'));
-    exit;
+if (!isset($_SESSION['user']['id_usuario']) ||
+    !in_array($_SESSION['user']['role'] ?? '', ['Administrador', 'Cliente'], true)) {
+    http_response_code(403);
+    exit('Acceso no autorizado.');
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
+    !validate_csrf_token($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    exit('Solicitud no autorizada.');
 }
 
-include('../../config/conexion.php');
-require_once __DIR__ . '/../../config/alerts.php';
-
+$idUsuario = (int)$_SESSION['user']['id_usuario'];
+$idProducto = filter_var($_POST['id_producto'] ?? null, FILTER_VALIDATE_INT, [
+    'options' => ['min_range' => 1],
+]);
+$cantidad = filter_var($_POST['cantidad'] ?? null, FILTER_VALIDATE_INT, [
+    'options' => ['min_range' => 1, 'max_range' => 99],
+]);
+$origen = ($_POST['origen'] ?? '') === 'servicios' ? 'servicios.php' : 'productos.php';
+$transaccion = false;
 try {
-    // obtener id_usuario
-    $id_usuario = $_SESSION['user']['id_usuario'];
+    if (!$idProducto || !$cantidad) {
+        throw new DomainException('Elegí un artículo y una cantidad válida (de 1 a 99).');
+    }
+    $conn->begin_transaction();
+    $transaccion = true;
 
-// obtener id_producto desde POST
-$id_producto = $_POST['id_producto'] ?? null;
+    // Bloquea la creación de carritos duplicados del mismo usuario
+    // aunque se envíen dos solicitudes desde sesiones diferentes.
+    $userLock = $conn->prepare('SELECT id_usuario FROM usuarios WHERE id_usuario = ? FOR UPDATE');
+    $userLock->bind_param('i', $idUsuario);
+    $userLock->execute();
+    $usuario = $userLock->get_result()->fetch_assoc();
+    $userLock->close();
+    if (!$usuario) throw new DomainException('La sesión ya no corresponde a un usuario válido.');
 
-if (!$id_producto) {
-    stopWithAlert('No se ha enviado ningún producto.', 'Datos incompletos', 'error');
-}
-
-// verificar si el usuario ya tiene un carrito
-$sql_carrito = "SELECT id_carrito FROM carrito WHERE id_usuario = ? LIMIT 1";
-$stmt = $conn->prepare($sql_carrito);
-$stmt->bind_param("i", $id_usuario);
-$stmt->execute();
-$result = $stmt->get_result();
-
-if ($result->num_rows > 0) {
-    $id_carrito = $result->fetch_assoc()['id_carrito'];
-} else {
-    // crear carrito
-    $fecha_creacion = date("Y-m-d H:i:s");
-    $sql_insert_carrito = "INSERT INTO carrito (id_usuario, fecha_creacion) VALUES (?, ?)";
-    $stmt = $conn->prepare($sql_insert_carrito);
-    $stmt->bind_param("is", $id_usuario, $fecha_creacion);
+    $stmt = $conn->prepare("
+        SELECT p.id_producto, p.stock_total, p.estado, p.fecha_caducidad,
+               c.nombre AS categoria
+        FROM productos p
+        INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+        WHERE p.id_producto = ?
+        LIMIT 1 FOR UPDATE
+    ");
+    $stmt->bind_param('i', $idProducto);
     $stmt->execute();
-    $id_carrito = $conn->insert_id;
-}
-
-// verificar si el producto ya está en el carrito
-$sql_check_detalle = "SELECT id_detalle, cantidad FROM carrito_detalle WHERE id_carrito = ? AND id_producto = ?";
-$stmt = $conn->prepare($sql_check_detalle);
-$stmt->bind_param("ii", $id_carrito, $id_producto);
-$stmt->execute();
-$result_detalle = $stmt->get_result();
-
-
-
-// Cantidad enviada desde el input
-$cantidad_agregada = isset($_POST['cantidad']) ? intval($_POST['cantidad']) : 1;
-
-if ($result_detalle->num_rows > 0) {
-    // Si ya existe, sumar la cantidad agregada
-    $row_detalle = $result_detalle->fetch_assoc();
-    $cantidad_nueva = $row_detalle['cantidad'] + $cantidad_agregada;
-
-    $sql_update = "UPDATE carrito_detalle SET cantidad = ? WHERE id_detalle = ?";
-    $stmt = $conn->prepare($sql_update);
-    $stmt->bind_param("ii", $cantidad_nueva, $row_detalle['id_detalle']);
-    $stmt->execute();
-} else {
-    // Si no existe, insertar el producto con la cantidad enviada
-    $sql_insert = "INSERT INTO carrito_detalle (id_carrito, id_producto, cantidad) VALUES (?, ?, ?)";
-    $stmt = $conn->prepare($sql_insert);
-    $stmt->bind_param("iii", $id_carrito, $id_producto, $cantidad_agregada);
-    $stmt->execute();
-}
-
-    header("Location: productos.php?agregado=1");
-    exit;
-} catch (Throwable $e) {
-    try {
-        if (isset($conn) && $conn instanceof mysqli) {
-            if (isset($conn) && $conn instanceof mysqli && method_exists($conn, 'in_transaction') && $conn->in_transaction()) {
-                try { $conn->rollback(); } catch (Throwable $__ignore) {}
-            }
-        }
-    } catch (Throwable $__ignored) {}
-
-    try {
-        if (isset($conn)) { @$conn->close(); }
-        include_once ('../../config/conexion.php');
-
-        $id_usuario_log = $_SESSION['user']['id_usuario'] ?? null;
-        $accion = 'CART_ADD_ERROR';
-        $modulo = 'modulos/ventas/agregar_carrito';
-        $ip = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-        $detalles = 'Error técnico: ' . $e->getMessage();
-
-        $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-        if ($stmtLog) {
-            $stmtLog->bind_param("isssss", $id_usuario_log, $accion, $modulo, $ip, $user_agent, $detalles);
-            $stmtLog->execute();
-            $stmtLog->close();
-        }
-        if (isset($conn)) { @$conn->close(); }
-    } catch (Throwable $logError) {
-        error_log("Fallo al escribir en bitácora (agregar_carrito.php): " . $logError->getMessage());
+    $producto = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$producto || $producto['estado'] !== 'activo') {
+        throw new DomainException('Ese artículo no se encuentra disponible.');
     }
 
-    stopWithAlert('Error al agregar producto al carrito.', 'Error', 'error');
+    $esServicio = mb_strtolower((string)$producto['categoria'], 'UTF-8') === 'servicios';
+    if (!$esServicio && !empty($producto['fecha_caducidad']) &&
+        $producto['fecha_caducidad'] < date('Y-m-d')) {
+        throw new DomainException('El producto está vencido y no puede comprarse.');
+    }
+    $maximo = $esServicio ? 99 : (int)$producto['stock_total'];
+    if ($maximo < $cantidad) {
+        throw new DomainException('La cantidad solicitada supera el stock disponible.');
+    }
+
+    $stmt = $conn->prepare('SELECT id_carrito FROM carrito WHERE id_usuario = ? ORDER BY id_carrito LIMIT 1 FOR UPDATE');
+    $stmt->bind_param('i', $idUsuario);
+    $stmt->execute();
+    $carrito = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ($carrito) {
+        $idCarrito = (int)$carrito['id_carrito'];
+    } else {
+        $stmt = $conn->prepare('INSERT INTO carrito (id_usuario, fecha_creacion) VALUES (?, NOW())');
+        $stmt->bind_param('i', $idUsuario);
+        $stmt->execute();
+        $idCarrito = (int)$conn->insert_id;
+        $stmt->close();
+    }
+
+    $stmt = $conn->prepare("
+        SELECT id_detalle, cantidad FROM carrito_detalle
+        WHERE id_carrito = ? AND id_producto = ? FOR UPDATE
+    ");
+    $stmt->bind_param('ii', $idCarrito, $idProducto);
+    $stmt->execute();
+    $linea = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    $nuevaCantidad = (int)$cantidad + ($linea ? (int)$linea['cantidad'] : 0);
+    if ($nuevaCantidad > $maximo) {
+        throw new DomainException('La cantidad acumulada supera el máximo disponible.');
+    }
+    if ($linea) {
+        $stmt = $conn->prepare('UPDATE carrito_detalle SET cantidad = ? WHERE id_detalle = ? AND id_carrito = ?');
+        $stmt->bind_param('iii', $nuevaCantidad, $linea['id_detalle'], $idCarrito);
+    } else {
+        $stmt = $conn->prepare('INSERT INTO carrito_detalle (id_carrito, id_producto, cantidad) VALUES (?, ?, ?)');
+        $stmt->bind_param('iii', $idCarrito, $idProducto, $nuevaCantidad);
+    }
+    $stmt->execute();
+    $stmt->close();
+
+    $conn->commit();
+    $transaccion = false;
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Artículo agregado',
+        'mensaje' => 'El artículo ya está en tu carrito. Podés aumentar, reducir o eliminar su cantidad desde «Ver carrito».',
+        'tipo' => 'success',
+    ];
+} catch (DomainException $e) {
+    if ($transaccion) $conn->rollback();
+    $_SESSION['odonto_flash'] = ['titulo' => 'No se pudo agregar', 'mensaje' => $e->getMessage(), 'tipo' => 'warning'];
+} catch (Throwable $e) {
+    if ($transaccion) $conn->rollback();
+    error_log('Error en agregar_carrito: ' . $e->getMessage());
+    $_SESSION['odonto_flash'] = ['titulo' => 'Carrito', 'mensaje' => 'No se pudo agregar el artículo. Intentá nuevamente.', 'tipo' => 'error'];
 }
+header('Location: ' . $origen, true, 303);
+exit;

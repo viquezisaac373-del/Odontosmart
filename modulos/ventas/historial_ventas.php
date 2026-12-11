@@ -1,7 +1,5 @@
-<!-- historial_ventas.php -->
-<!-- Este codigo se encarga de mostrar el historial de ventas realizadas, ademas de generar un reporte visual de datos importantes relacionados a ventas -->
-
 <?php
+// Histórico y estadísticas de ventas.
 //Tablas utilizadas: ventas y usuarios
 
 session_start();
@@ -41,7 +39,9 @@ $sql_top = "
     FROM detalle_venta dv
     INNER JOIN productos p ON dv.id_producto = p.id_producto
     INNER JOIN ventas v ON dv.id_venta = v.id_venta
-    WHERE MONTH(v.fecha_venta) = MONTH(CURDATE())
+    INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+    WHERE LOWER(c.nombre) <> 'servicios'
+      AND MONTH(v.fecha_venta) = MONTH(CURDATE())
       AND YEAR(v.fecha_venta) = YEAR(CURDATE())
     GROUP BY p.id_producto
     ORDER BY total_vendido DESC
@@ -51,14 +51,18 @@ $top_vendidos = $conn->query($sql_top);
 
 // Productos menos vendidos del mes
 $sql_bottom = "
-    SELECT p.nombre AS producto, SUM(dv.cantidad) AS total_vendido
-    FROM detalle_venta dv
-    INNER JOIN productos p ON dv.id_producto = p.id_producto
-    INNER JOIN ventas v ON dv.id_venta = v.id_venta
-    WHERE MONTH(v.fecha_venta) = MONTH(CURDATE())
-      AND YEAR(v.fecha_venta) = YEAR(CURDATE())
-    GROUP BY p.id_producto
-    ORDER BY total_vendido ASC
+    SELECT p.nombre AS producto,
+           COALESCE(SUM(CASE
+             WHEN MONTH(v.fecha_venta) = MONTH(CURDATE())
+              AND YEAR(v.fecha_venta) = YEAR(CURDATE())
+             THEN dv.cantidad ELSE 0 END), 0) AS total_vendido
+    FROM productos p
+    LEFT JOIN detalle_venta dv ON dv.id_producto = p.id_producto
+    LEFT JOIN ventas v ON v.id_venta = dv.id_venta
+    INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+    WHERE LOWER(c.nombre) <> 'servicios'
+    GROUP BY p.id_producto, p.nombre
+    ORDER BY total_vendido ASC, p.nombre ASC
     LIMIT 5
 ";
 $menos_vendidos = $conn->query($sql_bottom);
@@ -111,6 +115,8 @@ $menos_vendidos = $conn->query($sql_bottom);
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/historial_ventas.css">
     
+    <link rel="stylesheet" href="../../assets/css/factura-modal.css">
+    <script src="../../assets/js/factura-modal.js" defer></script>
 </head>
 <body>
     <?php include('../../views/sidebar.php'); ?>
@@ -168,7 +174,8 @@ $menos_vendidos = $conn->query($sql_bottom);
         </div>
 
         <!-- Tabla de las ventas generales del mes -->
-        <h2>Total de Ventas Mensuales</h2>
+        <h2>Historial de ventas recientes</h2>
+        <p style="color:#627989;font-size:14px">Últimas 50 ventas registradas, independientemente del mes.</p>
         <div class="seccion">
             
             <table>
@@ -177,7 +184,7 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <th>ID Venta</th>
                         <th>Fecha</th>
                         <th>ID Cliente</th>
-                        <th>Vendedor</th>
+                        <th>Usuario comprador</th>
                         <th>Método Pago</th>
                         <th>Total</th>
                         <th>Acciones</th>
@@ -190,13 +197,15 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <td><?php echo $venta['id_venta']; ?></td>
                         <td><?php echo $venta['fecha_venta']; ?></td>
                         <td><?php echo $venta['id_cliente']; ?></td>
-                        <td><?php echo $venta['vendedor_nombre'] ?? 'Sistema'; ?></td>
-                        <td><?php echo ucfirst($venta['metodo_pago']); ?></td>
+                        <td><?php echo htmlspecialchars((string)($venta['vendedor_nombre'] ?? 'Sistema'), ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td><?php echo htmlspecialchars((string)$venta['metodo_pago'], ENT_QUOTES, 'UTF-8'); ?></td>
                         <td>₡<?php echo number_format($venta['total'], 2); ?></td>
                         <td>
-                           <a class="btn-ver" href="admin_factura.php?id_venta=<?php echo $venta['id_venta']; ?>" target="_blank">
-                            Ver Factura
-                          </a>
+                           <a class="btn-ver"
+                              href="admin_factura.php?id_venta=<?= (int)$venta['id_venta'] ?>"
+                              data-factura-modal
+                              data-factura-id="<?= (int)$venta['id_venta'] ?>"
+                              aria-label="Ver comprobante #<?= (int)$venta['id_venta'] ?>">Ver factura</a>
                         </td>
                     </tr>
                     <?php endwhile; ?>
@@ -220,7 +229,7 @@ $menos_vendidos = $conn->query($sql_bottom);
             <tbody>
                 <?php while ($row = $top_vendidos->fetch_assoc()): ?>
                 <tr>
-                    <td><?php echo $row['producto']; ?></td>
+                    <td><?php echo htmlspecialchars((string)$row['producto'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?php echo $row['total_vendido']; ?></td>
                 </tr>
                 <?php endwhile; ?>
@@ -240,7 +249,7 @@ $menos_vendidos = $conn->query($sql_bottom);
             <tbody>
                 <?php while ($row = $menos_vendidos->fetch_assoc()): ?>
                 <tr>
-                    <td><?php echo $row['producto']; ?></td>
+                    <td><?php echo htmlspecialchars((string)$row['producto'], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?php echo $row['total_vendido']; ?></td>
                 </tr>
                 <?php endwhile; ?>
@@ -250,5 +259,6 @@ $menos_vendidos = $conn->query($sql_bottom);
 
     </div>
 
+<?php include '../../views/factura_modal.php'; ?>
 </body>
 </html>

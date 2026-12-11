@@ -1,171 +1,89 @@
 <?php
-/*
-  actualizar_contrasena.php
-  --------------------------
-  Endpoint que recibe el token de recuperación y la nueva contraseña
-  desde el formulario de restablecimiento y actualiza la contraseña
-  del usuario en la tabla `usuarios`.
-
-  Flujo:
-   1. Valida que la petición POST incluya `token` y `new_password`.
-   2. Busca en `restablecer_contrasenas` un token válido (no expirado),
-      uniendo con `usuarios` para obtener el email.
-   3. Obtiene id_usuario y el correo asociado al token.
-   4. Encripta la nueva contraseña.
-   5. Actualiza la contraseña del usuario en `usuarios`.
-   6. Elimina el token ya utilizado.
-   7. Registra el evento en bitácoras.
-   8. Redirige al login.
-*/
-
-require '../config/conexion.php'; // Conexión a la base de datos
+// Actualización segura de contraseña mediante token de recuperación de un solo uso.
+declare(strict_types=1);
+session_start();
+require __DIR__ . '/../config/conexion.php';
+require_once __DIR__ . '/../config/csrf.php';
 require_once __DIR__ . '/../config/alerts.php';
 
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
+    !validate_csrf_token($_POST['csrf_token'] ?? '') ||
+    !isset($_POST['token'], $_POST['new_password']) ||
+    !is_string($_POST['token']) || !is_string($_POST['new_password'])) {
+    http_response_code(403);
+    stopWithAlert('La solicitud de recuperación no es válida.', 'Recuperación', 'error');
+}
+$token = $_POST['token'];
+$password = $_POST['new_password'];
+if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+    stopWithAlert('El enlace de recuperación es inválido.', 'Recuperación', 'error');
+}
+if (!preg_match('/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#._\-])[A-Za-z\d@$!%*?&#._\-]{8,}$/', $password)) {
+    stopWithAlert('La nueva contraseña debe tener ocho caracteres, una mayúscula, un número y un carácter especial.',
+        'Contraseña inválida', 'warning');
+}
+
+$transaccion = false;
 try {
-    // Validar que venga por POST y con los campos requeridos
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
-        !isset($_POST['token'], $_POST['new_password'])) {
-        stopWithAlert('Solicitud inválida.', 'Solicitud inválida', 'error');
-    }
-
-    // Datos recibidos desde el formulario
-    $token        = $_POST['token'];
-    $new_password = $_POST['new_password'];
-
-    // Validación de la nueva contraseña
-    $pwd_ok = preg_match(
-        '/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#._\-])[A-Za-z\d@$!%*?&#._\-]{8,}$/',
-        $new_password
-    );
-
-    if (!$pwd_ok) {
-        stopWithAlert(
-            'La contraseña debe tener mínimo 8 caracteres, una mayúscula, un número y un carácter especial.',
-            'Contraseña inválida',
-            'warning',
-            'restablecer_contrasena.php?token=' . urlencode($token)
-        );
-    }
-
-
-// 1) Buscar token válido y obtener id_usuario + email (JOIN con usuarios)
+    // El token se bloquea hasta actualizar y eliminar; impide su uso simultáneo.
+    $conn->begin_transaction();
+    $transaccion = true;
     $stmt = $conn->prepare("
-        SELECT rc.id_usuario, u.email
+        SELECT rc.id_usuario
         FROM restablecer_contrasenas rc
         INNER JOIN usuarios u ON u.id_usuario = rc.id_usuario
-        WHERE rc.token = ?
-          AND rc.expira > NOW()
-        LIMIT 1
+        WHERE rc.token = ? AND rc.expira > NOW()
+        LIMIT 1 FOR UPDATE
     ");
-    if (!$stmt) {
-        stopWithAlert('Error al preparar la consulta de token.', 'Error interno', 'error');
-    }
-
-    $stmt->bind_param("s", $token);
+    $stmt->bind_param('s', $token);
     $stmt->execute();
-    $result = $stmt->get_result();
-
-    // Si no existe un registro con ese token vigente, se detiene el proceso
-    if ($result->num_rows === 0) {
-        $stmt->close();
-        stopWithAlert('Token inválido o expirado.', 'Token inválido', 'error');
+    $fila = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$fila) {
+        throw new DomainException('El enlace de recuperación venció o ya fue utilizado.');
     }
 
-    $data       = $result->fetch_assoc();
-    $id_usuario = (int)$data['id_usuario'];
-    $email      = $data['email'];
+    $idUsuario = (int)$fila['id_usuario'];
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $stmt = $conn->prepare('UPDATE usuarios SET password = ? WHERE id_usuario = ?');
+    $stmt->bind_param('si', $hash, $idUsuario);
+    $stmt->execute();
     $stmt->close();
 
-    // 2) Encriptar contraseña nueva con password_hash
-    $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+    // Eliminar todos los tokens pendientes de esa cuenta.
+    $stmt = $conn->prepare('DELETE FROM restablecer_contrasenas WHERE id_usuario = ?');
+    $stmt->bind_param('i', $idUsuario);
+    $stmt->execute();
+    $stmt->close();
 
-    // 3) Actualizar contraseña en la tabla `usuarios` por id_usuario
-    $update_stmt = $conn->prepare("
-        UPDATE usuarios
-        SET password = ?
-        WHERE id_usuario = ?
-    ");
-    if (!$update_stmt) {
-        stopWithAlert('Error al preparar la actualización de contraseña.', 'Error interno', 'error');
-    }
+    $conn->commit();
+    $transaccion = false;
 
-    $update_stmt->bind_param("si", $hashed_password, $id_usuario);
-    $update_stmt->execute();
-    $update_stmt->close();
-
-    // 4) Eliminar el/los token(s) usados de la tabla de restablecimiento
-    //    Puedes borrar solo el token usado o todos los del usuario.
-    //    Aquí borro por token concreto:
-    $delete_stmt = $conn->prepare("
-        DELETE FROM restablecer_contrasenas
-        WHERE token = ?
-    ");
-    if ($delete_stmt) {
-        $delete_stmt->bind_param("s", $token);
-        $delete_stmt->execute();
-        $delete_stmt->close();
-    }
-
-    // 5) Registrar en bitácora el restablecimiento de contraseña
-    $ip         = $_SERVER['REMOTE_ADDR']     ?? null;
-    $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
-
-    $accion   = 'PASSWORD_RESET';
-    $modulo   = 'login';
-    $detalles = 'Usuario restableció su contraseña mediante enlace de recuperación.';
-
-    $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-    if ($stmtLog) {
-        $stmtLog->bind_param(
-            "isssss",
-            $id_usuario,
-            $accion,
-            $modulo,
-            $ip,
-            $user_agent,
-            $detalles
-        );
+    // La bitácora no puede revertir ni aparentar un fallo tras el commit.
+    try {
+        $accion = 'PASSWORD_RESET';
+        $modulo = 'login';
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+        $detalles = 'Contraseña restablecida mediante token de un solo uso.';
+        $stmtLog = $conn->prepare('CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)');
+        $stmtLog->bind_param('isssss', $idUsuario, $accion, $modulo, $ip, $ua, $detalles);
         $stmtLog->execute();
         $stmtLog->close();
+    } catch (Throwable $e) {
+        error_log('Error al auditar recuperación: ' . $e->getMessage());
     }
-
-    // 6) Redirigir al formulario de inicio de sesión con bandera de éxito
-    header('Location: iniciar_sesion.php?reset=1');
+    // La contraseña cambió; cerrar la sesión actual para exigir autenticación
+    // con la clave nueva y evitar reutilizar un token de sesión anterior.
+    $_SESSION = [];
+    session_regenerate_id(true);
+    header('Location: iniciar_sesion.php?reset=1', true, 303);
     exit;
-
+} catch (DomainException $e) {
+    if ($transaccion) $conn->rollback();
+    stopWithAlert($e->getMessage(), 'Recuperación', 'warning');
 } catch (Throwable $e) {
-    // Intentar rollback
-    try {
-        if (isset($conn) && $conn instanceof mysqli) {
-            if (isset($conn) && $conn instanceof mysqli && method_exists($conn, 'in_transaction') && $conn->in_transaction()) {
-                try { $conn->rollback(); } catch (Throwable $__ignore) {}
-            }
-        }
-    } catch (Throwable $__ignored) {}
-
-    // Registrar en bitácora
-    try {
-        if (isset($conn)) { @$conn->close(); }
-        require_once '../config/conexion.php';
-
-        $id_usuario_log = null;
-        $accion = 'PASSWORD_UPDATE_ERROR';
-        $modulo = 'login';
-        $ip = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-        $detalles = 'Error al actualizar contraseña: ' . $e->getMessage();
-
-        $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-        if ($stmtLog) {
-            $stmtLog->bind_param("isssss", $id_usuario_log, $accion, $modulo, $ip, $user_agent, $detalles);
-            $stmtLog->execute();
-            $stmtLog->close();
-        }
-        if (isset($conn)) { @$conn->close(); }
-    } catch (Throwable $logError) {
-        error_log("Fallo al escribir en bitácora (actualizar_contrasena): " . $logError->getMessage());
-    }
-
-    stopWithAlert('Ocurrió un error al actualizar la contraseña. Intente nuevamente.', 'Error', 'error');
+    if ($transaccion) $conn->rollback();
+    error_log('Fallo al restablecer contraseña: ' . $e->getMessage());
+    stopWithAlert('No se pudo actualizar la contraseña. Intentá nuevamente.', 'Recuperación', 'error');
 }
-?>

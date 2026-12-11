@@ -2,11 +2,16 @@
 
 // Permite al usuario definir una nueva contraseña usando un enlace de recuperación con token
 
+session_start();
+require '../config/csrf.php';
+$avisoRecuperacion = $_SESSION['odonto_flash'] ?? null;
+unset($_SESSION['odonto_flash']);
 require '../config/conexion.php';
 require_once __DIR__ . '/../config/alerts.php';
 
 // Verifica que el token esté presente en la URL
-if (!isset($_GET['token']) || $_GET['token'] === '') {
+if (!isset($_GET['token']) || !is_string($_GET['token']) ||
+    !preg_match('/^[a-f0-9]{64}$/', $_GET['token'])) {
     stopWithAlert('Token no proporcionado.', 'Token faltante', 'error');
 }
 
@@ -59,6 +64,8 @@ $stmt->close();
 
      <!-- Estilos propios -->
     <link rel="stylesheet" href="../assets/css/restablecer_contrasena.css">
+    <link rel="stylesheet" href="../assets/css/dialogos.css">
+    <script src="../assets/js/dialogos.js" defer></script>
 
 </head>
 
@@ -71,6 +78,7 @@ $stmt->close();
 
       <!-- Formulario para enviar la nueva contraseña -->
       <form action="actualizar_contrasena.php" method="POST" id="formReset">
+          <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
           <!-- Token oculto que identifica esta solicitud de restablecimiento -->
           <input
               type="hidden"
@@ -150,5 +158,11 @@ $stmt->close();
     })();
   </script>
 
+<?php if (!empty($avisoRecuperacion) && is_array($avisoRecuperacion)): ?>
+<script id="odonto-flash" type="application/json"><?=
+    json_encode($avisoRecuperacion, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT |
+        JSON_HEX_APOS | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+?></script>
+<?php endif; ?>
 </body>
 </html>

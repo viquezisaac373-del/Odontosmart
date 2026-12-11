@@ -1,4 +1,3 @@
-
 <?php
 
 // --- Función para generar un token CSRF único ---
@@ -21,6 +20,7 @@ function generate_csrf_token() {
 function validate_csrf_token($token) {
     // Verifica que el token exista en la sesión y que coincida exactamente con el recibido
 
-    return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+    return is_string($token) && $token !== ''
+        && isset($_SESSION['csrf_token']) && is_string($_SESSION['csrf_token'])
+        && hash_equals($_SESSION['csrf_token'], $token);
 }
-?>

@@ -1,399 +1,340 @@
 <?php
+// Procesamiento de pago SIMULADO. Nunca conectar este endpoint directamente con tarjetas reales.
 session_start();
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 require_once __DIR__ . '/../../config/alerts.php';
 
-// Verifica que el usuario haya iniciado sesión
-if (!isset($_SESSION['user']['id_usuario'])) {
-    // Si no hay usuario, redirige a la página de inicio de sesión
-    header("Location: ../../auth/login.php");
+if (!isset($_SESSION['user']['id_usuario']) ||
+    !in_array($_SESSION['user']['role'] ?? '', ['Administrador', 'Cliente'], true)) {
+    header('Location: ../../auth/iniciar_sesion.php');
+    exit;
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
+    !validate_csrf_token($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    exit('Solicitud no autorizada.');
+}
+
+$id_usuario = (int)$_SESSION['user']['id_usuario'];
+$nombre = trim((string)($_POST['nombre'] ?? ''));
+$numero = trim((string)($_POST['tarjeta'] ?? ''));
+$cvv = trim((string)($_POST['cvv'] ?? ''));
+$vencimiento = trim((string)($_POST['vencimiento'] ?? ''));
+
+// Validar ANTES de abrir la transacción y sin guardar números de tarjeta ni CVV.
+if (!preg_match('/^[\p{L} ]{2,50}$/u', $nombre) ||
+    !preg_match('/^[0-9]{16}$/', $numero) ||
+    !preg_match('/^[0-9]{3}$/', $cvv) ||
+    !preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/', $vencimiento)) {
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Datos de pago inválidos',
+        'mensaje' => 'Revisá el nombre, número, vencimiento y CVV de la tarjeta ficticia.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
     exit;
 }
 
-$id_usuario = $_SESSION['user']['id_usuario'];
-
-// Si el usuario no existe como cliente, lo crea
-$sql_cliente = "SELECT id_cliente FROM clientes WHERE id_usuario = ?";
+$fechaVencimiento = DateTimeImmutable::createFromFormat('!Y-m-d', $vencimiento . '-01');
+if (!$fechaVencimiento || $fechaVencimiento->modify('last day of this month') < new DateTimeImmutable('today')) {
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Vencimiento inválido',
+        'mensaje' => 'La fecha de la tarjeta ficticia debe estar vigente.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
+    exit;
+}
+$ultimosCuatro = substr($numero, -4);
+unset($numero, $cvv);
 
 try {
     $conn->begin_transaction();
 
-    $stmt = $conn->prepare($sql_cliente);
-$stmt->bind_param("i", $id_usuario);
-$stmt->execute();
-$result = $stmt->get_result();
+    // Resolver cliente; en esta versión académica un administrador puede comprar como cliente.
+    $stmt = $conn->prepare('SELECT id_cliente FROM clientes WHERE id_usuario = ? LIMIT 1');
+    $stmt->bind_param('i', $id_usuario);
+    $stmt->execute();
+    $cliente = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
 
-if ($result->num_rows === 0) {
-
-
-    // La tabla clientes contiene: id_cliente (AI), id_usuario y fecha_registro
-    $sql_insert = "INSERT INTO clientes (id_usuario, fecha_registro)
-                   VALUES (?, NOW())";
-    $stmt3 = $conn->prepare($sql_insert);
-    $stmt3->bind_param("i", $id_usuario);
-
-    if (!$stmt3->execute()) {
-    if (!$stmt3->execute()) {
-        throw new Exception("Error al insertar cliente: " . $stmt3->error);
+    if (!$cliente) {
+        $stmt = $conn->prepare('INSERT IGNORE INTO clientes (id_usuario, fecha_registro) VALUES (?, NOW())');
+        $stmt->bind_param('i', $id_usuario);
+        $stmt->execute();
+        $stmt->close();
+        $stmt = $conn->prepare('SELECT id_cliente FROM clientes WHERE id_usuario = ? LIMIT 1');
+        $stmt->bind_param('i', $id_usuario);
+        $stmt->execute();
+        $cliente = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
     }
+    if (!$cliente) {
+        throw new RuntimeException('No fue posible asociar el cliente a la venta.');
     }
+    $id_cliente = (int)$cliente['id_cliente'];
 
-    // Obtiene el id_cliente recién creado
-    $id_cliente = $stmt3->insert_id;
-
-    $stmt3->close();
-
-} else {
-
-    // Si el cliente ya existe, obtiene su id_cliente
-    $rowCliente = $result->fetch_assoc();
-    $id_cliente = $rowCliente['id_cliente'];
-}
-
-$stmt->close();
-
-
-// Obtiene el carrito del usuario
-$sql_carrito = "SELECT id_carrito FROM carrito WHERE id_usuario = ? LIMIT 1";
-$stmt = $conn->prepare($sql_carrito);
-$stmt->bind_param("i", $id_usuario);
-$stmt->execute();
-$result_carrito = $stmt->get_result();
-
-if ($result_carrito->num_rows === 0) {
-if ($result_carrito->num_rows === 0) {
-    throw new Exception("No se encontró carrito para este usuario.");
-}
-}
-
-$carrito = $result_carrito->fetch_assoc();
-$id_carrito = $carrito['id_carrito'];
-$stmt->close();
-
-
-// Obtiene los productos que están en el carrito
-$sql_detalle = "SELECT cd.id_detalle, cd.cantidad, cd.id_producto, p.precio, p.stock_total,
-                       vp.id_promocion, vp.precio_con_descuento, vp.monto_descuento
-                FROM carrito_detalle cd
-                JOIN productos p ON cd.id_producto = p.id_producto
-                LEFT JOIN v_productos_con_promocion vp ON p.id_producto = vp.id_producto
-                WHERE cd.id_carrito = ?";
-
-$stmt2 = $conn->prepare($sql_detalle);
-$stmt2->bind_param("i", $id_carrito);
-$stmt2->execute();
-$result_detalle = $stmt2->get_result();
-
-// Valida que el carrito tenga productos
-if ($result_detalle->num_rows === 0) {
-if ($result_detalle->num_rows === 0) {
-    throw new Exception("El carrito está vacío. No se puede procesar la venta.");
-}
-}
-
-$productos = [];
-$subtotal = 0;
-$descuento_total = 0;
-$promociones_aplicadas = []; // Guarda las promociones aplicadas
-
-while ($row = $result_detalle->fetch_assoc()) {
-
-    // Verifica que haya suficiente stock disponible
-    if ($row['stock_total'] < $row['cantidad']) {
-    if ($row['stock_total'] < $row['cantidad']) {
-        throw new Exception("No hay suficiente stock para el producto ID {$row['id_producto']}.");
+    $stmt = $conn->prepare('SELECT id_carrito FROM carrito WHERE id_usuario = ? LIMIT 1 FOR UPDATE');
+    $stmt->bind_param('i', $id_usuario);
+    $stmt->execute();
+    $carrito = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$carrito) {
+        throw new RuntimeException('No existe un carrito pendiente.');
     }
+    $id_carrito = (int)$carrito['id_carrito'];
+
+    // Bloquear productos y detalles en orden estable para prevenir ventas concurrentes sin stock.
+    $stmt = $conn->prepare("
+        SELECT cd.id_producto, cd.cantidad, p.precio, p.stock_total,
+               p.estado, p.fecha_caducidad, c.nombre AS categoria
+        FROM carrito_detalle cd
+        INNER JOIN productos p ON p.id_producto = cd.id_producto
+        INNER JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+        WHERE cd.id_carrito = ?
+        ORDER BY cd.id_producto
+        FOR UPDATE
+    ");
+    $stmt->bind_param('i', $id_carrito);
+    $stmt->execute();
+    $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    if (!$items) {
+        throw new RuntimeException('El carrito está vacío.');
     }
 
-    // Determina el precio a usar, considerando si hay promoción
-    $precio_unitario = $row['precio']; // Precio original del producto
-    $tiene_promocion = !empty($row['id_promocion']);
+    $productosVenta = [];
+    $promociones = [];
+    $subtotal = 0.0;
+    $hoy = date('Y-m-d');
 
-    if ($tiene_promocion) {
-        $precio_unitario = $row['precio_con_descuento']; // Precio con descuento aplicado
-        $descuento_producto = $row['monto_descuento'] * $row['cantidad'];
-        $descuento_total += $descuento_producto;
-        
-        // Registra la promoción aplicada para el producto
-        if (!isset($promociones_aplicadas[$row['id_promocion']])) {
-            $promociones_aplicadas[$row['id_promocion']] = 0;
+    foreach ($items as $item) {
+        $idProducto = (int)$item['id_producto'];
+        $cantidad = (int)$item['cantidad'];
+        $esServicio = mb_strtolower((string)$item['categoria'], 'UTF-8') === 'servicios';
+        if ($cantidad <= 0 || $item['estado'] !== 'activo' ||
+            (!$esServicio && (int)$item['stock_total'] < $cantidad) ||
+            (!$esServicio && !empty($item['fecha_caducidad']) && $item['fecha_caducidad'] < $hoy)) {
+            throw new RuntimeException('Hay un artículo no disponible, vencido o sin existencias suficientes.');
         }
-        $promociones_aplicadas[$row['id_promocion']] += $descuento_producto;
+
+        // La política actual elige UNA promoción activa por producto: la de mayor ID.
+        $stmtPromo = $conn->prepare('
+            SELECT id_promocion, precio_con_descuento, monto_descuento
+            FROM v_productos_con_promocion
+            WHERE id_producto = ?
+            ORDER BY id_promocion DESC LIMIT 1
+        ');
+        $stmtPromo->bind_param('i', $idProducto);
+        $stmtPromo->execute();
+        $promo = $stmtPromo->get_result()->fetch_assoc();
+        $stmtPromo->close();
+
+        $precioBase = round((float)$item['precio'], 2);
+        $precioUnitario = $promo ? round((float)$promo['precio_con_descuento'], 2) : $precioBase;
+        $descuentoUnitario = $promo ? max(0.0, round($precioBase - $precioUnitario, 2)) : 0.0;
+        $subtotal += $precioUnitario * $cantidad;
+
+        if ($promo && $descuentoUnitario > 0) {
+            $idPromocion = (int)$promo['id_promocion'];
+            $promociones[$idPromocion] = ($promociones[$idPromocion] ?? 0) + $descuentoUnitario * $cantidad;
+        }
+
+        // Lotes de artículos físicos: FEFO (primero vence, primero sale).
+        $partes = [];
+        if (!$esServicio) {
+            $stmtLotes = $conn->prepare('
+                SELECT id_lote, cantidad, fecha_caducidad
+                FROM lote_producto
+                WHERE id_producto = ?
+                ORDER BY fecha_caducidad ASC, id_lote ASC
+                FOR UPDATE
+            ');
+            $stmtLotes->bind_param('i', $idProducto);
+            $stmtLotes->execute();
+            $lotes = $stmtLotes->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmtLotes->close();
+
+            if ($lotes) {
+                $restante = $cantidad;
+                foreach ($lotes as $lote) {
+                    if ($lote['fecha_caducidad'] < $hoy || (int)$lote['cantidad'] <= 0) {
+                        continue;
+                    }
+                    $usar = min($restante, (int)$lote['cantidad']);
+                    if ($usar > 0) {
+                        $partes[] = ['id_lote' => (int)$lote['id_lote'], 'cantidad' => $usar];
+                        $restante -= $usar;
+                    }
+                    if ($restante === 0) {
+                        break;
+                    }
+                }
+                if ($restante > 0) {
+                    throw new RuntimeException('No hay suficientes unidades en lotes vigentes.');
+                }
+            }
+        }
+        // Productos heredados sin lotes se descuentan únicamente del stock general.
+        if (!$partes) {
+            $partes[] = ['id_lote' => null, 'cantidad' => $cantidad];
+        }
+
+        $productosVenta[] = [
+            'id_producto' => $idProducto, 'cantidad' => $cantidad,
+            'precio' => $precioUnitario, 'descuento_unitario' => $descuentoUnitario,
+            'es_servicio' => $esServicio, 'partes' => $partes
+        ];
     }
 
-    $total_producto = $precio_unitario * $row['cantidad'];
-    $subtotal += $total_producto;
+    $subtotal = round($subtotal, 2);
+    // IVA académico uniforme actual; revisar configuración fiscal antes de uso comercial real.
+    $impuestos = round($subtotal * 0.13, 2);
+    $total = round($subtotal + $impuestos, 2);
 
-    $productos[] = [
-        "id_producto" => $row['id_producto'],
-        "cantidad" => $row['cantidad'],
-        "precio_unitario" => $precio_unitario, // Incluye descuento si aplica
-        "total" => $total_producto,
-        "descuento" => $tiene_promocion ? $descuento_producto : 0
-    ];
-}
-
-$stmt2->close();
-
-
-// Calcula el subtotal sumando los totales de los productos (con descuento aplicado)
-$subtotal = 0;
-foreach ($productos as $p) {
-    $subtotal += $p['total'];
-}
-
-// Calcula el impuesto (IVA 13%)
-$impuestos = $subtotal * 0.13;
-
-// Calcula el total final de la compra
-$total = $subtotal + $impuestos;
-
-
-// Registra la venta en la base de datos
-$metodo_pago = "Tarjeta";
-$estado = 1;
-
-$sql_venta = "INSERT INTO ventas (id_usuario, id_cliente, fecha_venta, subtotal, impuestos, total, metodo_pago, estado)
-              VALUES (?, ?, NOW(), ?, ?, ?, ?, ?)";
-
-$stmt3 = $conn->prepare($sql_venta);
-$stmt3->bind_param("iidddsi", $id_usuario, $id_cliente, $subtotal, $impuestos, $total, $metodo_pago, $estado);
-
-if (!$stmt3->execute()) {
-if (!$stmt3->execute()) {
-    throw new Exception("Error al registrar la venta: " . $stmt3->error);
-}
-}
-
-$id_venta = $stmt3->insert_id;
-
-
-// Registra el pago con tarjeta
-
-// Obtiene los datos enviados desde el formulario de pago
-$nombre_titular = $_POST['nombre'] ?? null;
-$numero_tarjeta = $_POST['tarjeta'] ?? null;
-$vencimiento = $_POST['vencimiento'] ?? null;
-
-// Valida el formato de los datos de la tarjeta
-if (!preg_match('/^[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,50}$/', $nombre_titular)) {
-    throw new Exception("Nombre de tarjeta inválido.");
-}
-
-if (!preg_match('/^[0-9]{16}$/', $numero_tarjeta)) {
-    throw new Exception("Número de tarjeta inválido.");
-}
-
-if (!isset($_POST['cvv']) || !preg_match('/^[0-9]{3}$/', $_POST['cvv'])) {
-    throw new Exception("CVV inválido.");
-}
-
-if (!$nombre_titular || !$numero_tarjeta || !$vencimiento) {
-    stopWithAlert('Los datos de la tarjeta están incompletos.', 'Datos incompletos', 'error');
-}
-
-// Normaliza el formato de la fecha de vencimiento
-$vencimiento = trim($vencimiento);
-
-// Valida el formato de la fecha
-if (!preg_match("/^\\d{4}-(0[1-9]|1[0-2])$/", $vencimiento)) {
-    stopWithAlert('Seleccione una fecha válida de vencimiento.', 'Formato inválido', 'error');
-}
-
-// Separa el año y el mes de la fecha de vencimiento
-list($anio, $mes) = explode("-", $vencimiento);
-
-// Crea la fecha de vencimiento usando el último día del mes
-$fecha_vencimiento = DateTime::createFromFormat("Y-m-d", "$anio-$mes-01");
-$fecha_vencimiento->modify("last day of this month");
-$fecha_vencimiento->setTime(23,59,59);
-
-// Obtiene la fecha actual
-$hoy = new DateTime("today");
-$hoy->setTime(0,0,0);
-
-// Validación final de la fecha de vencimiento
-if ($fecha_vencimiento < $hoy) {
-
-    echo "
-<!DOCTYPE html>
-<html lang='es'>
-<head>
-<meta charset='UTF-8'>
-<script src='https://cdn.jsdelivr.net/npm/sweetalert2@11'></script>
-</head>
-<body>
-
-<script>
-Swal.fire({
-    icon: 'error',
-    title: 'Tarjeta vencida',
-    text: 'Por favor use una tarjeta válida.',
-    confirmButtonColor: '#d33'
-}).then(() => {
-    window.history.back();
-});
-</script>
-
-</body>
-</html>";
-
-    exit;
-}
-
-// Solo guarda los últimos 4 dígitos de la tarjeta
-$tarjeta_4 = substr($numero_tarjeta, -4);
-
-// Inserta el registro del pago en la base de datos
-$sql_pago = "INSERT INTO pagos (id_venta, monto, fecha_pago, metodo, digitos_tarjeta, vencimiento)
-             VALUES (?, ?, NOW(), 'Tarjeta', ?, ?)";
-
-$stmtPago = $conn->prepare($sql_pago);
-$stmtPago->bind_param("idss", $id_venta, $total, $tarjeta_4, $vencimiento);
-
-if (!$stmtPago->execute()) {
-if (!$stmtPago->execute()) {
-    throw new Exception("Error al registrar el pago: " . $stmtPago->error);
-}
-}
-
-$stmt3->close();
-
-
-// Inserta el detalle de la venta y actualiza el stock
-$sql_detalle_venta = "INSERT INTO detalle_venta (id_venta, id_producto, cantidad, precio_unitario, total)
-                      VALUES (?, ?, ?, ?, ?)";
-$stmt4 = $conn->prepare($sql_detalle_venta);
-
-$sql_update_stock = "UPDATE productos SET stock_total = stock_total - ? WHERE id_producto = ?";
-$stmt_stock = $conn->prepare($sql_update_stock);
-
-foreach ($productos as $p) {
-
-    // Inserta el detalle de la venta
-    $stmt4->bind_param(
-        "iiidd",
-        $id_venta,
-        $p['id_producto'],
-        $p['cantidad'],
-        $p['precio_unitario'],
-        $p['total']
-    );
-    $stmt4->execute();
-
-    // Actualiza el stock del producto
-    $stmt_stock->bind_param("ii", $p['cantidad'], $p['id_producto']);
-    $stmt_stock->execute();
-
-    // Actualiza la cantidad en lote_producto
-    $sql_update_lote = "UPDATE lote_producto 
-                        SET cantidad = cantidad - ? 
-                        WHERE id_producto = ?";
-    $stmt_lote = $conn->prepare($sql_update_lote);
-    $stmt_lote->bind_param("ii", $p['cantidad'], $p['id_producto']);
-    $stmt_lote->execute();
-    $stmt_lote->close();
-}
-
-$stmt4->close();
-$stmt_stock->close();
-
-// Registrar las promociones aplicadas en la tabla ventas_promociones
-if (!empty($promociones_aplicadas)) {
-    $sql_promo = "INSERT INTO ventas_promociones (id_venta, id_promocion, descuento_aplicado) VALUES (?, ?, ?)";
-    $stmt_promo = $conn->prepare($sql_promo);
-    
-    foreach ($promociones_aplicadas as $id_promocion => $descuento_aplicado) {
-        $stmt_promo->bind_param("iid", $id_venta, $id_promocion, $descuento_aplicado);
-        $stmt_promo->execute();
+    // Rechazar un precio distinto del que el comprador vio en el formulario,
+    // por cambios de stock, carrito o promociones antes de enviar el pago.
+    $cotizacionAceptada = $_SESSION['checkout_quote'] ?? null;
+    if (!is_array($cotizacionAceptada) ||
+        (int)($cotizacionAceptada['id_usuario'] ?? 0) !== $id_usuario ||
+        (int)($cotizacionAceptada['id_carrito'] ?? 0) !== $id_carrito ||
+        (int)($cotizacionAceptada['created'] ?? 0) < time() - 900 ||
+        abs((float)($cotizacionAceptada['total'] ?? -1) - $total) > 0.005) {
+        throw new DomainException(
+            'El precio o el carrito cambió desde que abriste el pago. Revisá el total antes de confirmar.'
+        );
     }
-    
-    $stmt_promo->close();
-}
 
-// Vaciar carrito
-$conn->query("DELETE FROM carrito_detalle WHERE id_carrito = $id_carrito");
-$conn->query("DELETE FROM carrito WHERE id_carrito = $id_carrito");
+    $metodoPago = 'Tarjeta (simulada)';
+    $estado = 1;
+    $stmt = $conn->prepare('
+        INSERT INTO ventas (id_usuario, id_cliente, fecha_venta, subtotal, impuestos, total, metodo_pago, estado)
+        VALUES (?, ?, NOW(), ?, ?, ?, ?, ?)
+    ');
+    $stmt->bind_param('iidddsi', $id_usuario, $id_cliente, $subtotal, $impuestos, $total, $metodoPago, $estado);
+    $stmt->execute();
+    $idVenta = (int)$conn->insert_id;
+    $stmt->close();
 
-// Registro en bitácora con SP
-$ip_cliente = $_SERVER['REMOTE_ADDR'] ?? 'DESCONOCIDA';
+    $stmt = $conn->prepare("
+        INSERT INTO pagos (id_venta, monto, fecha_pago, metodo, digitos_tarjeta, vencimiento)
+        VALUES (?, ?, NOW(), 'Tarjeta (simulada)', ?, ?)
+    ");
+    $stmt->bind_param('idss', $idVenta, $total, $ultimosCuatro, $vencimiento);
+    $stmt->execute();
+    $stmt->close();
 
-$stmtLog = $conn->prepare("
-    CALL sp_ventas_registrar_bitacora(?,?,?, ?, @resultado)
-");
+    $stmtDetalle = $conn->prepare('
+        INSERT INTO detalle_venta
+            (id_venta, id_producto, id_lote, cantidad, precio_unitario, total, descuento)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ');
+    $stmtStock = $conn->prepare('
+        UPDATE productos SET stock_total = stock_total - ?
+        WHERE id_producto = ? AND stock_total >= ?
+    ');
+    $stmtLote = $conn->prepare('
+        UPDATE lote_producto SET cantidad = cantidad - ?
+        WHERE id_lote = ? AND cantidad >= ?
+    ');
 
-if ($stmtLog) {
-    $stmtLog->bind_param("iids", $id_usuario, $id_venta, $total, $ip_cliente);
+    foreach ($productosVenta as $item) {
+        $idProducto = $item['id_producto'];
+        $cantidad = $item['cantidad'];
+        if (!$item['es_servicio']) {
+            // Actualización condicional atómica, evita stock negativo.
+            $stmtStock->bind_param('iii', $cantidad, $idProducto, $cantidad);
+            $stmtStock->execute();
+            if ($stmtStock->affected_rows !== 1) {
+                throw new RuntimeException('Las existencias cambiaron durante la compra.');
+            }
+        }
 
-    if ($stmtLog->execute()) {
-        $stmtLog->close();
-        $conn->next_result();
-
-        $res = $conn->query("SELECT @resultado AS res");
-        $row = $res->fetch_assoc();
-        $resultado_bitacora = $row['res'] ?? null;
-
-    } else {
-        $stmtLog->close();
+        foreach ($item['partes'] as $parte) {
+            $idLote = $parte['id_lote'];
+            $cantidadParte = $parte['cantidad'];
+            $importe = round($item['precio'] * $cantidadParte, 2);
+            $descuentoParte = round($item['descuento_unitario'] * $cantidadParte, 2);
+            if ($idLote !== null) {
+                $stmtLote->bind_param('iii', $cantidadParte, $idLote, $cantidadParte);
+                $stmtLote->execute();
+                if ($stmtLote->affected_rows !== 1) {
+                    throw new RuntimeException('Las existencias del lote cambiaron durante la compra.');
+                }
+            }
+            $stmtDetalle->bind_param(
+                'iiiiddd',
+                $idVenta, $idProducto, $idLote, $cantidadParte,
+                $item['precio'], $importe, $descuentoParte
+            );
+            $stmtDetalle->execute();
+        }
     }
-}
+    $stmtDetalle->close();
+    $stmtStock->close();
+    $stmtLote->close();
 
-// Redirigir a factura
+    if ($promociones) {
+        $stmtPromoVenta = $conn->prepare('
+            INSERT INTO ventas_promociones (id_venta, id_promocion, descuento_aplicado)
+            VALUES (?, ?, ?)
+        ');
+        foreach ($promociones as $idPromocion => $descuento) {
+            $stmtPromoVenta->bind_param('iid', $idVenta, $idPromocion, $descuento);
+            $stmtPromoVenta->execute();
+        }
+        $stmtPromoVenta->close();
+    }
+
+    $stmt = $conn->prepare('DELETE FROM carrito_detalle WHERE id_carrito = ?');
+    $stmt->bind_param('i', $id_carrito);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare('DELETE FROM carrito WHERE id_carrito = ? AND id_usuario = ?');
+    $stmt->bind_param('ii', $id_carrito, $id_usuario);
+    $stmt->execute();
+    $stmt->close();
 
     $conn->commit();
+    unset($_SESSION['checkout_quote']);
 
-    // Registro en bitácora de venta exitosa (SP_USUARIO_BITACORA)
+    // La bitácora es posterior al commit y nunca debe anular la venta confirmada.
     try {
-        $accion_bitacora = 'VENTA_EXITOSA';
-        $modulo_bitacora = 'modulos/ventas/procesar_pago';
-        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-        $detalles_bitacora = 'Venta ID: ' . $id_venta . ', Total: ' . $total;
-        $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-        if ($stmtLog) {
-            $stmtLog->bind_param("isssss", $id_usuario, $accion_bitacora, $modulo_bitacora, $ip_cliente, $user_agent, $detalles_bitacora);
-            $stmtLog->execute();
-            $stmtLog->close();
-        }
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
+        $accion = 'VENTA_SIMULADA';
+        $modulo = 'modulos/ventas/procesar_pago';
+        $detalles = 'Venta de demostración ID: ' . $idVenta . ', total: ' . $total;
+        $stmtLog = $conn->prepare('CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)');
+        $stmtLog->bind_param('isssss', $id_usuario, $accion, $modulo, $ip, $ua, $detalles);
+        $stmtLog->execute();
+        $stmtLog->close();
     } catch (Throwable $logError) {
-        error_log("Fallo en logging de venta exitosa: " . $logError->getMessage());
+        error_log('No se pudo registrar la bitácora: ' . $logError->getMessage());
     }
 
-    header("Location: factura.php?id_venta=" . $id_venta);
+    // El comprobante se abre en un modal sobre el historial correspondiente.
+    // No volver a enviar el formulario al actualizar la página (Post/Redirect/Get).
+    $destino = ($_SESSION['user']['role'] ?? '') === 'Administrador'
+        ? 'historial_ventas.php'
+        : 'mis_compras.php';
+    header('Location: ' . $destino . '?factura=' . $idVenta, true, 303);
     exit;
 
-} catch (Throwable $t) {
-    // Revertir transacción
-    if (isset($conn) && $conn instanceof mysqli) { 
-        if (isset($conn) && $conn instanceof mysqli && method_exists($conn, 'in_transaction') && $conn->in_transaction()) {
-            try { $conn->rollback(); } catch (Throwable $e) {}
-        }
-    }
-
-    // LOGGING CON NUEVO ESTÁNDAR Y CONEXIÓN LIMPIA
-    try {
-        if (isset($conn)) { @$conn->close(); }
-        include '../../config/conexion.php'; 
-
-        $id_usuario_log = $_SESSION['user']['id_usuario'] ?? null;
-        $accion         = "VENTA_FALLIDA";
-        $modulo         = "ventas/procesar_pago";
-        $ip             = $_SERVER['REMOTE_ADDR'] ?? 'UNKNOWN';
-        $user_agent     = $_SERVER['HTTP_USER_AGENT'] ?? 'UNKNOWN';
-        $detalles       = "Error: " . $t->getMessage();
-
-        $stmtLog = $conn->prepare("CALL SP_USUARIO_BITACORA(?, ?, ?, ?, ?, ?)");
-        if ($stmtLog) {
-            $stmtLog->bind_param("isssss", $id_usuario_log, $accion, $modulo, $ip, $user_agent, $detalles);
-            $stmtLog->execute();
-            $stmtLog->close();
-        }
-    } catch (Throwable $logError) {
-        error_log("Fallo crítico en logging: " . $logError->getMessage());
-    }
-
-    // Redirigir con mensaje de error
-    $msg = "Error al procesar el pago: " . $t->getMessage();
-    header("Location: pagar.php?error=" . urlencode($msg));
+} catch (Throwable $e) {
+    try { $conn->rollback(); } catch (Throwable $ignored) {}
+    error_log('Fallo de pago simulado: ' . $e->getMessage());
+    unset($_SESSION['checkout_quote']);
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Pago no procesado',
+        'mensaje' => $e instanceof DomainException
+            ? $e->getMessage()
+            : 'No se completó la operación. Revisá productos, disponibilidad e importes antes de volver a intentar.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
     exit;
 }
-?>

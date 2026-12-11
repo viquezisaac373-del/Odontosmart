@@ -1,0 +1,19 @@
+/* Modal de pago simulado con fondo desenfocado. */
+.pago-modal{position:fixed;inset:0;margin:auto;width:min(93vw,580px);
+ max-width:580px;height:min(94vh,760px);max-height:94vh;
+ border:1px solid #d9e7eb;border-radius:17px;padding:0;
+ overflow:hidden;background:#fff;box-shadow:0 30px 90px rgba(15,38,51,.26)}
+.pago-modal::backdrop{background:rgba(12,31,43,.65);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pago-modal[open]{display:flex;flex-direction:column}
+.pago-modal-header{padding:20px 23px;display:flex;align-items:center;justify-content:space-between;
+ gap:14px;border-bottom:1px solid #e5eff1}
+.pago-modal-eyebrow{font:700 11px/1.5 system-ui,sans-serif;text-transform:uppercase;
+ letter-spacing:.09em;color:#448c98}
+.pago-modal-header h2{font:750 19px/1.3 system-ui,sans-serif;color:#253f49;margin:4px 0 0}
+.pago-modal-close{flex:none;display:grid;place-items:center;width:39px;height:39px;border:0;
+ border-radius:10px;background:#eef5f6;color:#4b6c75;font-size:27px;cursor:pointer}
+.pago-modal-close:hover{background:#deecef}
+.pago-modal-close:focus-visible{outline:3px solid #80cbd4;outline-offset:2px}
+.pago-modal-content{flex:1;min-height:0;overflow:hidden;padding:8px 12px 12px;background:#fff}
+.pago-modal-frame{display:block;width:100%;height:100%;border:0;background:#fff}
+@media(max-width:570px){.pago-modal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}.pago-modal-header{padding:14px}.pago-modal-content{padding:0}}

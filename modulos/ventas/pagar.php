@@ -14,6 +14,34 @@ if (!in_array($rol, $rolesPermitidos)) {
 }
 
 $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
+$vistaModalPago = ($_GET['embed'] ?? '') === '1';
+if ($vistaModalPago) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Cache-Control: private, no-store, max-age=0');
+}
+require_once __DIR__ . '/../../config/csrf.php';
+// Guardar en sesión el importe que la persona efectivamente vio y aceptará.
+require_once __DIR__ . '/../../config/conexion.php';
+require_once __DIR__ . '/../../config/checkout_quote.php';
+try {
+    $cotizacion = cotizarCarrito($conn, (int)$id_usuario);
+    $_SESSION['checkout_quote'] = [
+        'id_usuario' => (int)$id_usuario,
+        'id_carrito' => (int)$cotizacion['id_carrito'],
+        'total' => (float)$cotizacion['total'],
+        'created' => time(),
+    ];
+} catch (Throwable $e) {
+    $_SESSION['checkout_quote'] = null;
+    $_SESSION['odonto_flash'] = [
+        'titulo' => 'Revisá el carrito',
+        'mensaje' => $e instanceof DomainException
+            ? $e->getMessage() : 'No se pudo preparar el pago. Intentá de nuevo.',
+        'tipo' => 'warning',
+    ];
+    header('Location: carrito.php', true, 303);
+    exit;
+}
 ?>
 
 <!DOCTYPE html>
@@ -30,19 +58,42 @@ $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
     <!-- ESTILOS CSS -->
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/pagar.css">
+    <?php if ($vistaModalPago): ?>
+    <style>
+      body{background:#fff!important;margin:0!important}
+      .content{margin:0!important;padding:0!important;max-width:none!important}
+      .seccion{border:0!important;box-shadow:none!important;border-radius:0!important;
+               padding:16px 20px 22px!important;max-width:none!important;width:100%!important}
+      .seccion h1{font-size:23px!important;margin-top:0!important}
+      .seccion input{max-width:100%;width:100%;box-sizing:border-box}
+      .seccion button[type=submit]{width:100%;border-radius:9px}
+    </style>
+    <?php endif; ?>
 
 </head>
 
 <body>
-    <?php include('../../views/sidebar.php'); ?>
+    <?php if (!$vistaModalPago): ?>
+        <?php include('../../views/sidebar.php'); ?>
+    <?php endif; ?>
 
     <div class="content">
 
         <div class="seccion">
             <h1 style="color: #69B7BF;">Pago con tarjeta</h1>
-            <p>Ingrese los datos de su tarjeta para procesar el pago.</p>
+            <p><strong>Pago simulado para demostración.</strong> No ingresés datos de una tarjeta bancaria real.</p>
+            <div class="checkout-quote-summary" role="status"
+                 style="padding:14px 16px;margin:14px 0 20px;background:#eaf5f6;border:1px solid #d2e7eb;border-radius:10px;color:#315c66">
+                <span style="display:block;font-size:12px;font-weight:650">Total confirmado del carrito</span>
+                <strong style="font-size:24px;letter-spacing:-.025em">₡<?= number_format($cotizacion['total'], 2) ?></strong>
+                <span style="display:block;font-size:12px;margin-top:5px">
+                    <?= (int)$cotizacion['articulos'] ?> artículo(s), impuestos simulados incluidos.
+                    Si el precio cambia, el sistema solicitará volver a revisarlo.
+                </span>
+            </div>
 
-            <form action="procesar_pago.php" method="POST">
+            <form action="procesar_pago.php" method="POST" <?= $vistaModalPago ? 'target="_top"' : '' ?>>
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <!-- Nombre del titular -->
                 <div class="form-group">
@@ -99,7 +150,9 @@ $id_usuario = $_SESSION['user']['id_usuario']; // ID del usuario autenticado
                 <button type="submit">Procesar pago</button>
             </form>
 
-            <a href="carrito.php">Volver al carrito</a>
+            <?php if (!$vistaModalPago): ?>
+                <a href="carrito.php">Volver al carrito</a>
+            <?php endif; ?>
         </div>
 
     </div>

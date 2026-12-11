@@ -1,0 +1,44 @@
+/* Ticket OdontoSmart: comprobante de compra simulada, ancho térmico. */
+:root{color-scheme:light;--ink:#1e2930;--muted:#65747a;--line:#aebbc1}
+*{box-sizing:border-box}
+html{background:#f2f6f7}
+body{margin:0;padding:24px 12px 42px;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:12px;line-height:1.55}
+.ticket-embed{background:#fff;padding:8px 8px 16px}
+.ticket-toolbar{max-width:420px;margin:0 auto 16px;display:flex;justify-content:space-between;gap:12px;align-items:center;font-family:system-ui,sans-serif}
+.ticket-toolbar a,.ticket-toolbar button,.ticket-embed-actions button{padding:10px 14px;border-radius:9px;border:1px solid #c9dce1;background:#fff;color:#277887;text-decoration:none;font-size:13px;font-weight:700;cursor:pointer}
+.ticket-toolbar button,.ticket-embed-actions button{background:#287e8c;color:#fff;border-color:#287e8c}
+.ticket-paper{width:100%;max-width:370px;margin:auto;background:#fff;padding:24px 24px 30px;box-shadow:0 6px 28px rgba(18,42,54,.09);overflow-wrap:anywhere}
+.ticket-embed .ticket-paper{box-shadow:none;padding:18px 20px 20px}
+.ticket-heading,.ticket-footer{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.ticket-logo{width:54px;height:54px;object-fit:contain;margin-bottom:6px}
+.ticket-clinic{font-family:system-ui,sans-serif;font-size:18px;letter-spacing:-.035em}
+.ticket-subtitle{font-size:12px;font-weight:800;letter-spacing:.11em;margin-top:13px}
+.ticket-note{font-size:10px;color:var(--muted)}
+.ticket-rule{border-top:1px dashed var(--line);margin:17px 0}
+.ticket-kv{display:flex;justify-content:space-between;gap:13px;align-items:baseline;margin:6px 0}
+.ticket-kv span:first-child{color:#42555d;flex:0 0 auto}
+.ticket-kv span:last-child,.ticket-kv strong:last-child{text-align:right;word-break:break-word}
+.ticket-data{display:flex;flex-direction:column;gap:2px}
+.ticket-data .ticket-kv{margin:2px 0}
+.ticket-customer span{font-size:11px}
+.ticket-products-header{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px}
+.ticket-item{margin-bottom:13px}
+.ticket-item-name{font-size:12px;font-weight:750;margin-bottom:2px}
+.ticket-item-line{display:flex;justify-content:space-between;gap:12px;color:#3d535e}
+.ticket-item-line strong{color:var(--ink);white-space:nowrap}
+.ticket-discount-detail{display:block;font-size:10px;color:#2a7954}
+.ticket-promo{color:#277a52;text-align:right;font-size:10px;margin-top:-5px}
+.ticket-grand-total{border-top:1px solid #202f38;margin-top:12px;padding-top:10px;font-size:16px;font-weight:800}
+.ticket-footer{gap:4px;padding-bottom:2px}
+.ticket-footer strong{font-family:system-ui,sans-serif;font-size:13px}
+.ticket-embed-actions{text-align:center;padding:14px 0 0;font-family:system-ui,sans-serif}
+@media(max-width:440px){body{padding:10px 4px}.ticket-paper{padding:18px 14px}.ticket-toolbar{padding:0 8px}}
+@media print{
+  @page{size:80mm 200mm;margin:3mm}
+  html,body,.ticket-embed{background:#fff!important;margin:0!important;padding:0!important}
+  .ticket-toolbar,.ticket-embed-actions{display:none!important}
+  .ticket-paper,.ticket-embed .ticket-paper{max-width:none;width:74mm;margin:0;padding:2mm;box-shadow:none;break-inside:avoid}
+  .ticket-logo{filter:grayscale(1)}
+  .ticket-rule{border-color:#777}
+  .ticket-grand-total{border-color:#000}
+}

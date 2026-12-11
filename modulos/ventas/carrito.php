@@ -5,6 +5,7 @@
 
 session_start();
 require '../../config/conexion.php';
+require_once __DIR__ . '/../../config/csrf.php';
 
 /* Validación de rol */
 $rol = $_SESSION['user']['role'] ?? null;
@@ -50,8 +51,11 @@ function mostrarCarrito($conn, $id_usuario) {
                         p.nombre,
                         p.descripcion,
                         p.stock_total,
+                        p.estado,
+                        p.fecha_caducidad,
                         p.precio,
                         p.unidad,
+                        c.nombre AS categoria,
                         vp.id_promocion,
                         vp.nombre_promocion,
                         vp.precio_con_descuento,
@@ -60,7 +64,14 @@ function mostrarCarrito($conn, $id_usuario) {
                         vp.valor_descuento
                     FROM carrito_detalle cd
                     JOIN productos p ON cd.id_producto = p.id_producto
-                    LEFT JOIN v_productos_con_promocion vp ON p.id_producto = vp.id_producto
+                    JOIN categoria_productos c ON c.id_categoria = p.id_categoria
+                    LEFT JOIN v_productos_con_promocion vp
+                        ON p.id_producto = vp.id_producto
+                        AND vp.id_promocion = (
+                            SELECT MAX(vp2.id_promocion)
+                            FROM v_productos_con_promocion vp2
+                            WHERE vp2.id_producto = p.id_producto
+                        )
                     WHERE cd.id_carrito = ?";
 
     $stmt2 = $conn->prepare($sql_detalle);
@@ -110,71 +121,29 @@ function mostrarCarrito($conn, $id_usuario) {
             error_log("Fallo al escribir en bitácora (carrito.php): " . $logError->getMessage());
         }
         echo "<p class='sin-productos'>Error al cargar el carrito. Por favor, intente más tarde.</p>";
+        return;
     }
 
-    // Validar stock real y ajustar cantidades o eliminar items si es necesario
+    // La página GET NO debe modificar ni borrar datos por sí sola.
+    // Si el stock cambió, se avisa y se bloquea continuar al pago.
     $stockIssues = [];
-    $stmt_update = $conn->prepare("UPDATE carrito_detalle SET cantidad = ? WHERE id_detalle = ?");
-    $stmt_delete = $conn->prepare("DELETE FROM carrito_detalle WHERE id_detalle = ?");
-    foreach ($detalles as $index => $row) {
-        $id_detalle = $row['id_detalle'];
+    $hayProductoInvalido = false;
+    foreach ($detalles as $row) {
         $cantidad = (int)$row['cantidad'];
-        $stock_total = (int)$row['stock_total'];
-
-        if ($stock_total <= 0) {
-            // Eliminar el producto del carrito
-            $stmt_delete->bind_param("i", $id_detalle);
-            $stmt_delete->execute();
-            $stockIssues[] = "El producto <strong>{$row['nombre']}</strong> fue eliminado porque no hay stock disponible.";
-            // quitar del array para no procesarlo luego
-            unset($detalles[$index]);
-            continue;
-        }
-        if ($stock_total < $cantidad) {
-            // Ajustar cantidad al stock disponible
-            $stmt_update->bind_param("ii", $stock_total, $id_detalle);
-            $stmt_update->execute();
-            $stockIssues[] = "La cantidad de <strong>{$row['nombre']}</strong> se ajustó a {$stock_total} porque no hay suficiente stock.";
-            // actualizar en array
-            $detalles[$index]['cantidad'] = $stock_total;
+        $esServicio = mb_strtolower((string)$row['categoria'], 'UTF-8') === 'servicios';
+        $maximo = $esServicio ? 99 : (int)$row['stock_total'];
+        $productoVencido = !$esServicio && !empty($row['fecha_caducidad']) &&
+            $row['fecha_caducidad'] < date('Y-m-d');
+        $noVendible = ($row['estado'] ?? '') !== 'activo' || $productoVencido;
+        if ($maximo < 1 || $noVendible || $maximo < $cantidad) {
+            $hayProductoInvalido = true;
+            $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
+            $stockIssues[] = "Revisá <strong>{$nombreSeguro}</strong>: la cantidad o disponibilidad cambió. Ajustá la cantidad o eliminá este artículo.";
         }
     }
-
-    // Si hubo cambios, se recomienda reconsultar los detalles para reflejar los ajustes con datos frescos
     if (!empty($stockIssues)) {
-        // Re-fetch detalles actualizados
-        $stmt2->execute();
-        $result_detalle = $stmt2->get_result();
-        $detalles = [];
-        while ($r = $result_detalle->fetch_assoc()) {
-            $detalles[] = $r;
-        }
-    }
-
-    // Si después de los ajustes ya no hay productos
-    if (empty($detalles)) {
-        echo "<p class='sin-productos'>No hay productos en el carrito.</p>";
-        // cerrar statements y retornar
-        if (isset($stmt_update) && $stmt_update) $stmt_update->close();
-        if (isset($stmt_delete) && $stmt_delete) $stmt_delete->close();
-        return;
-    }
-
-    // Cerrar statements usados para ajustes
-    if (isset($stmt_update) && $stmt_update) $stmt_update->close();
-    if (isset($stmt_delete) && $stmt_delete) $stmt_delete->close();
-
-    if ($result_detalle->num_rows === 0) {
-        echo "<p class='sin-productos'>No hay productos en el carrito.</p>";
-        return;
-    }
-
-    // Mostrar alertas de stock si hubo ajustes
-    if (!empty($stockIssues)) {
-        echo "<div style='background:#fff3cd;color:#856404;padding:12px;border-radius:6px;margin-bottom:15px;font-weight:600;'>";
-        foreach ($stockIssues as $si) {
-            echo "<div style='margin-bottom:6px;'>" . $si . "</div>";
-        }
+        echo "<div class='cart-stock-warning' role='alert'>";
+        foreach ($stockIssues as $si) echo "<p>" . $si . "</p>";
         echo "</div>";
     }
 
@@ -185,10 +154,10 @@ function mostrarCarrito($conn, $id_usuario) {
                     <th>Nombre</th>
                     <th>Descripción</th>
                     <th>Unidad</th>
-                    <th>Cantidad</th>
                     <th>Precio</th>
                     <th>Subtotal</th>
-                    <th>Acción</th>
+                    <th>Cantidad</th>
+                    <th>Eliminar</th>
                 </tr>
             </thead>
             <tbody>";
@@ -197,6 +166,9 @@ function mostrarCarrito($conn, $id_usuario) {
     $descuentoTotal = 0;
 
     foreach ($detalles as $row) {
+    $nombreSeguro = htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8');
+    $descripcionSeguro = htmlspecialchars((string)$row['descripcion'], ENT_QUOTES, 'UTF-8');
+    $unidadSegura = htmlspecialchars((string)$row['unidad'], ENT_QUOTES, 'UTF-8');
 
     // Detectar si tiene promoción
     $tiene_promocion = !empty($row['id_promocion']);
@@ -213,7 +185,7 @@ function mostrarCarrito($conn, $id_usuario) {
 
     echo "<tr>
             <td>{$row['id_producto']}</td>
-            <td><strong>{$row['nombre']}</strong>";
+            <td><strong>{$nombreSeguro}</strong>";
 
     // Badge de promoción
     if ($tiene_promocion) {
@@ -221,9 +193,8 @@ function mostrarCarrito($conn, $id_usuario) {
     }
 
     echo "</td>
-            <td>{$row['descripcion']}</td>
-            <td>{$row['unidad']}</td>
-            <td>{$row['cantidad']}</td>
+            <td>{$descripcionSeguro}</td>
+            <td>{$unidadSegura}</td>
             <td>";
 
     // Mostrar precio
@@ -246,18 +217,42 @@ function mostrarCarrito($conn, $id_usuario) {
         echo "₡" . number_format($row['precio'], 2);
     }
 
+    $tokenSeguro = htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8');
+    $idDetalle = (int)$row['id_detalle'];
+    $cantidadFila = (int)$row['cantidad'];
+    $esServicioFila = mb_strtolower((string)$row['categoria'], 'UTF-8') === 'servicios';
+    $maxCantidad = $esServicioFila ? 99 : (int)$row['stock_total'];
+    $deshabilitarRestar = $cantidadFila <= 1 ? ' disabled aria-disabled="true"' : '';
+    $deshabilitarSumar = $cantidadFila >= $maxCantidad ? ' disabled aria-disabled="true"' : '';
+
     echo "</td>
             <td>₡" . number_format($subtotal, 2) . "</td>
-
             <td>
-                <form action='restar_carrito.php' method='POST' style='display:inline;'>
-                   <input type='hidden' name='id_detalle' value='{$row['id_detalle']}'>
-                   <input type='hidden' name='id_carrito' value='{$id_carrito}'>
-
-                   <button type='submit' 
-                       style='background:#dc3545;color:white;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-weight:bold;'>
-                       -
-                   </button>
+              <div class='cart-quantity' aria-label='Cantidad del artículo {$nombreSeguro}'>
+                <form action='actualizar_carrito.php' method='post'>
+                  <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                  <input type='hidden' name='accion' value='restar'>
+                  <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                  <button type='submit' aria-label='Disminuir cantidad de {$nombreSeguro}' title='Restar una unidad'{$deshabilitarRestar}>−</button>
+                </form>
+                <span class='cart-quantity-number' aria-live='polite'>{$cantidadFila}</span>
+                <form action='actualizar_carrito.php' method='post'>
+                  <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                  <input type='hidden' name='accion' value='sumar'>
+                  <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                  <button type='submit' aria-label='Aumentar cantidad de {$nombreSeguro}' title='Agregar una unidad'{$deshabilitarSumar}>+</button>
+                </form>
+              </div>
+            </td>
+            <td>
+                <form action='actualizar_carrito.php' method='post'
+                      data-odonto-confirm='¿Eliminar este artículo del carrito?'>
+                    <input type='hidden' name='id_detalle' value='{$idDetalle}'>
+                    <input type='hidden' name='accion' value='eliminar'>
+                    <input type='hidden' name='csrf_token' value='{$tokenSeguro}'>
+                    <button class='cart-remove' type='submit' aria-label='Eliminar {$nombreSeguro} del carrito' title='Eliminar artículo'>
+                        Eliminar
+                    </button>
                 </form>
             </td>
           </tr>";
@@ -266,29 +261,34 @@ function mostrarCarrito($conn, $id_usuario) {
 // Mostrar fila del descuento si existen promociones
 if ($descuentoTotal > 0) {
     echo "<tr style='background:#fff3cd;'>
-            <td colspan='6' style='text-align:right;color:#856404;font-weight:bold;'>Descuento aplicado:</td>
+            <td colspan='5' style='text-align:right;color:#856404;font-weight:bold;'>Descuento incluido en los precios:</td>
             <td style='color:#28a745;font-weight:bold;'>-₡" . number_format($descuentoTotal, 2) . "</td>
-            <td></td>
+            <td></td><td></td>
           </tr>";
 }
 
-// TOTAL GENERAL
+// Mostrar desglose consistente con el pago simulado (IVA de demostración del 13 %).
+$impuestoEstimado = round($totalGeneral * 0.13, 2);
+$totalPagar = round($totalGeneral + $impuestoEstimado, 2);
+echo "<tr><td colspan='5' style='text-align:right;'>Subtotal con descuentos:</td>
+        <td>₡" . number_format($totalGeneral, 2) . "</td><td></td><td></td></tr>";
+echo "<tr><td colspan='5' style='text-align:right;'>IVA estimado (13 %):</td>
+        <td>₡" . number_format($impuestoEstimado, 2) . "</td><td></td><td></td></tr>";
 echo "<tr style='font-weight:bold;background:#eef4ff;'>
-        <td colspan='6' style='text-align:right;'>TOTAL:</td>
-        <td>₡" . number_format($totalGeneral, 2) . "</td>
-        <td></td>
+        <td colspan='5' style='text-align:right;'>TOTAL A PAGAR (simulado):</td>
+        <td>₡" . number_format($totalPagar, 2) . "</td>
+        <td></td><td></td>
       </tr>";
 
 echo "</tbody></table>";
 
-echo "<div style='text-align:right;margin-top:20px;'>
-        <form action='pagar.php' method='GET'>
-            <button type='submit'
-                style='background:#28a745;color:#fff;padding:12px 28px;border:none;border-radius:5px;font-size:16px;cursor:pointer;font-weight:bold;'>
-                Confirmar pago
-            </button>
-        </form>
-      </div>";
+if ($hayProductoInvalido) {
+    echo "<p class='cart-stock-warning' role='alert'>No podés continuar al pago hasta resolver los artículos no disponibles.</p>";
+} else {
+    echo "<div class='cart-payment-action'>
+            <a href='pagar.php' class='cart-checkout' data-pago-modal>Confirmar pago</a>
+          </div>";
+}
 
 $stmt2->close();
 }
@@ -305,6 +305,9 @@ $stmt2->close();
     <!-- ESTILOS CSS -->
     <link rel="stylesheet" href="../../assets/css/sidebar.css">
     <link rel="stylesheet" href="../../assets/css/carrito.css">
+    <link rel="stylesheet" href="../../assets/css/carrito-qty.css">
+    <link rel="stylesheet" href="../../assets/css/pago-modal.css">
+    <script src="../../assets/js/pago-modal.js" defer></script>
 </head>
 
 <body>
@@ -315,10 +318,19 @@ $stmt2->close();
             <h1 style="color:#69B7BF;">Carrito de compras</h1>
             <p>Aquí se muestran los productos añadidos al carrito por el usuario.</p>
 
+            <?php
+                if (!empty($_SESSION['carrito_aviso'])):
+                    $avisoCarrito = $_SESSION['carrito_aviso'];
+                    unset($_SESSION['carrito_aviso']);
+            ?>
+                <div class="cart-feedback <?= ($avisoCarrito['tipo'] ?? '') === 'error' ? 'cart-feedback-error' : '' ?>"
+                     role="status"><?= htmlspecialchars((string)($avisoCarrito['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+            <?php endif; ?>
             <?php mostrarCarrito($conn, $id_usuario); ?>
 
         </div>
     </div>
 
+<?php include '../../views/pago_modal.php'; ?>
 </body>
 </html>

@@ -1,0 +1,174 @@
+/* OdontoSmart: tema unificado para las pantallas autenticadas.
+ * Se carga despues de los estilos previos para preservar el funcionamiento.
+ */
+:root {
+  --od-brand: #429da8;
+  --od-brand-dark: #217d8b;
+  --od-ink: #263645;
+  --od-muted: #64788a;
+  --od-border: #e0e9ee;
+  --od-canvas: #f5f8fa;
+  --od-surface: #fff;
+}
+body {
+  background: var(--od-canvas) !important;
+  color: var(--od-ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif !important;
+}
+.sidebar {
+  width: 220px !important;
+  height: 100vh !important;
+  background: #fff !important;
+  border-right: 1px solid var(--od-border);
+  box-shadow: 2px 0 15px rgba(22,48,60,.045) !important;
+  padding: 12px 10px !important;
+  overflow-x: hidden;
+  overflow-y: auto;
+  z-index: 30;
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 70px;
+  padding: 8px 5px 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--od-border);
+}
+.sidebar-brand .logo-sidebar {
+  position: static !important;
+  flex: none;
+  margin: 0 !important;
+  width: 55px !important;
+  height: 55px !important;
+  object-fit: contain;
+  opacity: 1;
+  transform: none !important;
+}
+.brand-words {display:flex;flex-direction:column;line-height:1.35;min-width:0}
+.brand-words strong {font-size:15px;color:var(--od-brand-dark)}
+.brand-words small {font-size:11px;color:var(--od-muted)}
+.sidebar a.nav-item {
+  display:flex !important;
+  align-items:center;
+  gap:11px;
+  padding:12px 11px !important;
+  margin:3px 0 !important;
+  min-height:43px;
+  border-radius:9px;
+  text-decoration:none;
+  color:#4a6170 !important;
+  font-size:13.5px;
+  font-weight:550;
+  background:transparent !important;
+  box-sizing:border-box;
+  transition: background-color .15s ease, color .15s ease;
+  transform:none !important;
+}
+.sidebar a.nav-item svg, .sidebar a.btn-logout svg {flex:none}
+.sidebar a.nav-item:hover {background:#eef6f7 !important;color:var(--od-brand-dark) !important}
+.sidebar a.nav-item.active {background:#e4f4f5 !important;color:var(--od-brand-dark) !important;font-weight:700}
+.sidebar a.btn-logout {
+  display:flex !important;
+  align-items:center;
+  justify-content:flex-start;
+  gap:11px;
+  padding:11px 12px !important;
+  margin:16px 0 0 !important;
+  border-radius:9px;
+  background:#fff3f3 !important;
+  color:#b43c4b !important;
+  font-size:13.5px;
+  font-weight:650;
+  text-decoration:none;
+  transform:none !important;
+}
+.sidebar a.btn-logout:hover {background:#ffe4e6 !important}
+.content {
+  margin-left:240px !important;
+  padding:26px 24px !important;
+  max-width:none !important;
+}
+.content h1 {color:var(--od-brand-dark) !important;font-weight:700;letter-spacing:-.02em}
+.content h2,.content h3 {color:var(--od-ink)}
+.seccion {
+  background:#fff !important;
+  border:1px solid var(--od-border) !important;
+  box-shadow:0 4px 16px rgba(25,50,70,.055) !important;
+  border-radius:14px !important;
+  padding:24px !important;
+  overflow-x:auto;
+}
+.seccion table {width:100%;border-collapse:collapse}
+.seccion table thead th {
+  background:#eaf4f5 !important;
+  color:#31515b !important;
+  font-weight:700 !important;
+  font-size:12px;
+  border-bottom:1px solid #d7e9eb;
+  padding:11px 10px;
+  white-space:nowrap;
+}
+.seccion table tbody td {
+  border-bottom:1px solid #edf0f3 !important;
+  padding:10px;
+  vertical-align:middle;
+}
+.seccion table tbody tr:hover {background:#f6fafb}
+.seccion input,.seccion select,.seccion textarea {
+  border-radius:7px;
+  border:1px solid #d6e3e9;
+  max-width:100%;
+}
+.seccion input:focus,.seccion select:focus,.seccion textarea:focus {
+  outline:2px solid #c3e9ec;
+  outline-offset:0;
+  border-color:var(--od-brand);
+}
+.seccion button,.seccion a.btn {border-radius:7px}
+@media (max-width: 850px) {
+  .sidebar {width:72px !important;padding:12px 8px !important}
+  .sidebar .brand-words,.sidebar .nav-label {display:none !important}
+  .sidebar .sidebar-brand {justify-content:center;padding:6px 0 14px}
+  .sidebar .sidebar-brand .logo-sidebar {width:48px !important;height:48px !important}
+  .sidebar a.nav-item,.sidebar a.btn-logout {justify-content:center;padding:12px !important}
+  .content {margin-left:80px !important;padding:16px 12px !important}
+  .seccion {padding:16px !important}
+}
+@media (max-width: 540px) {
+  .content {margin-left:76px !important;padding:10px !important}
+  .seccion {padding:12px !important;border-radius:10px !important}
+  .seccion table {min-width:590px}
+}
+
+/* Panel financiero: tarjetas legibles y consistentes con el nuevo diseño. */
+.estadisticas {
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;
+  align-items:stretch;
+}
+.estadisticas .estadistica-card,
+.estadisticas .estadistica-card[style] {
+  background:#fff !important;
+  color:#263645 !important;
+  border:1px solid #dfeaec;
+  border-left:4px solid #429da8;
+  border-radius:12px;
+  box-shadow:0 3px 12px rgba(35,70,85,.06);
+  padding:20px;
+  min-width:0;
+}
+.estadisticas .estadistica-card h3 {
+  color:#536e79 !important;
+  font-weight:650;
+  font-size:13px;
+  margin-bottom:12px;
+}
+.estadisticas .estadistica-card p {
+  color:#205c69 !important;
+  font-weight:750;
+}
+@media(max-width:1100px) {
+  .estadisticas {grid-template-columns:1fr}
+}

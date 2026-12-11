@@ -1,0 +1,12 @@
+# Configuración privada y temporal
+.env
+.env.*
+!.env.example
+*.log
+*.bak
+*.sqlite
+*.db
+.DS_Store
+Thumbs.db
+vendor/
+node_modules/

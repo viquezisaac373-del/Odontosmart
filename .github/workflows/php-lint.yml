@@ -1,0 +1,97 @@
+name: PHP Syntax and SQL Safety Checks
+on:
+  push:
+    branches: [main, "fix/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          coverage: none
+      - name: Check PHP syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -print0 | while IFS= read -r -d '' path; do
+            php -l "$path"
+          done
+      - name: Check JavaScript syntax
+        run: |
+          node --check assets/js/factura-modal.js
+          node --check assets/js/dialogos.js
+          node --check assets/js/pago-modal.js
+
+  mysql-schema-smoke:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: odontosmart_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP with MySQLi
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mysqli, mbstring
+          coverage: none
+      - name: Install MySQL client
+        run: sudo apt-get update && sudo apt-get install -y default-mysql-client
+      - name: Import schema, procedures and views
+        run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/odontosmart_db.sql
+      - name: Apply unique appointment-slot migration
+        run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/migraciones/2026_12_10_citas_unicas.sql
+      - name: Apply unique product-name migration
+        run: mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db < DB/migraciones/2026_12_10_productos_unicos.sql
+      - name: Check required tables and views
+        run: |
+          mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db \
+            -e "SELECT COUNT(*) AS productos FROM productos; SELECT COUNT(*) AS servicios FROM v_productos_con_promocion; SELECT COUNT(*) AS citas FROM citas;"
+      - name: Reject a duplicate dentist appointment slot
+        shell: bash
+        run: |
+          if mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot -proot odontosmart_db -e "INSERT INTO citas (id_cliente,id_odontologo,fecha_cita,estado,motivo) SELECT id_cliente,id_odontologo,fecha_cita,'pendiente','prueba' FROM citas WHERE id_cita=1"; then
+            echo "ERROR: se admitio una cita activa duplicada"
+            exit 1
+          fi
+
+      - name: Verify promotions and private purchases query
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: php tests/promociones_smoke.php
+      - name: Verify invoice permissions and ticket template
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: php tests/factura_smoke.php
+      - name: Verify cart view and CSRF defenses
+        env:
+          ODONTOSMART_DB_HOST: 127.0.0.1
+          ODONTOSMART_DB_USER: root
+          ODONTOSMART_DB_PASSWORD: root
+          ODONTOSMART_DB_NAME: odontosmart_db
+        run: |
+          php tests/csrf_smoke.php
+          php tests/carrito_smoke.php
+          php tests/checkout_quote_smoke.php

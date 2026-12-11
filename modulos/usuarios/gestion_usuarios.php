@@ -4,6 +4,7 @@
 
 session_start();
 include('../../config/conexion.php');
+require_once __DIR__ . '/../../config/csrf.php';
 
 $mensaje = "";
 $usuario = null;
@@ -43,6 +44,10 @@ try {
 
     // Actualizar usuario (vía SP)
     if (isset($_POST["actualizar"])) {
+        if (!validate_csrf_token($_POST['csrf_token'] ?? '')) {
+            http_response_code(403);
+            exit('Solicitud no autorizada.');
+        }
 
         $id_usuario      = intval($_POST["id_usuario"]);
         $nombre          = trim($_POST["nombre"] ?? '');
@@ -62,6 +67,10 @@ try {
             $mensaje = "Todos los campos obligatorios deben estar completos.";
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $mensaje = "Correo electrónico inválido.";
+        } elseif (!in_array($id_rol, [1, 2, 3, 4], true)) {
+            $mensaje = "Seleccioná un rol válido.";
+        } elseif ($id_usuario === (int)($_SESSION['user']['id_usuario'] ?? 0) && $id_rol !== 1) {
+            $mensaje = "No podés quitarte el rol Administrador desde tu propia sesión.";
         } else {
 
             // Llamar al SP sp_actualizar_usuario
@@ -217,6 +226,7 @@ try {
             <div class="form-group">
                 <h3>Buscar Usuario</h3>
                 <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="text" name="identificacion" placeholder="Ingrese la identificación" required>
                     <button type="submit" name="buscar">Buscar Usuario</button>
                 </form>
@@ -238,6 +248,7 @@ try {
             <div class="seccion">
                 <h3>Editar Usuario</h3>
                 <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="id_usuario" value="<?= (int)$usuario['id_usuario'] ?>">
                     
                     <div class="row g-2">
