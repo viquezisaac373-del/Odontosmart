@@ -1,6 +1,12 @@
 <?php
 // Controlador común: cada ruta define sus roles autorizados y su retorno.
 declare(strict_types=1);
+// Archivo interno: se accede exclusivamente mediante factura.php o admin_factura.php.
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
 session_start();
 if (!isset($_SESSION['user']['id_usuario'])) {
     header('Location: ../../auth/iniciar_sesion.php');
