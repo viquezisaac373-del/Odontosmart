@@ -1,4 +1,6 @@
 <?php
+session_start();
+require_once __DIR__ . '/../config/csrf.php';
 
 // Procesa la solicitud de recuperación de contraseña
 
@@ -10,7 +12,13 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 try {
 
-    // Verifica que el formulario haya enviado el correo
+    // Sólo solicitudes POST autorizadas, sin aceptar datos de tipo arreglo.
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
+        !validate_csrf_token($_POST['csrf_token'] ?? '') ||
+        !isset($_POST['email']) || !is_string($_POST['email']) ||
+        !filter_var($_POST['email'], FILTER_VALIDATE_EMAIL)) {
+        stopWithAlert('Revisá el correo y volvé a enviar el formulario.', 'Recuperación', 'warning');
+    }
     if (!isset($_POST['email'])) {
         stopWithAlert('Solicitud inválida.', 'Solicitud inválida', 'error');
     }
@@ -82,6 +90,7 @@ try {
     $stmtLog->close();
 
     // Generar enlace de recuperación
+    // Enlace visible solamente para la demostración local; NO es envío SMTP.
     $link = "http://localhost/odontosmart/auth/restablecer_contrasena.php?token=$token";
 
 } catch (Throwable $e) {
