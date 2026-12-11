@@ -1,0 +1,28 @@
+/* OdontoSmart: modales unificados con fondo desenfocado. */
+.od-dialog{position:fixed;inset:0;box-sizing:border-box;margin:auto;
+ width:min(93vw,480px);max-width:480px;padding:0;border:1px solid #dde9ec;
+ border-radius:18px;background:transparent;color:#243a46;
+ box-shadow:0 26px 90px rgba(4,25,38,.34);overflow:visible}
+.od-dialog::backdrop{background:rgba(13,30,42,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.od-dialog-card{background:#fff;border-radius:18px;padding:0;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.od-dialog-header{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;padding:26px 25px 15px}
+.od-dialog-eyebrow{color:#4b93a0;display:block;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px}
+.od-dialog h2{font-size:21px;line-height:1.3;color:#233b46;margin:0;letter-spacing:-.025em}
+.od-dialog-close{display:grid;place-items:center;flex:none;width:38px;height:38px;border:0;border-radius:10px;
+ background:#eff5f6;color:#53717b;font-size:26px;line-height:1;cursor:pointer}
+.od-dialog-close:hover{background:#deecef}
+.od-dialog-close:focus-visible,.od-dialog-accept:focus-visible{outline:3px solid #79cad1;outline-offset:2px}
+#od-dialog-message{font-size:14px;line-height:1.65;color:#58717b;margin:0;padding:0 25px 25px;white-space:pre-line}
+.od-dialog-footer{border-top:1px solid #e6edef;padding:15px 25px;background:#f9fbfc;text-align:right}
+.od-dialog-accept{font-size:13px;font-weight:700;border:0;border-radius:9px;padding:11px 18px;
+ background:#287f8d;color:#fff;cursor:pointer}
+.od-dialog[data-kind="warning"] .od-dialog-accept{background:#b45f42}
+.od-dialog[data-kind="error"] .od-dialog-eyebrow{color:#ae4350}
+.od-dialog[data-kind="success"] .od-dialog-eyebrow{color:#2b8866}
+.od-dialog-accept:hover{filter:brightness(.94)}
+@media(max-width:540px){.od-dialog{width:96vw}.od-dialog-header{padding:20px 17px 12px}#od-dialog-message{padding:0 17px 18px}.od-dialog-footer{padding:12px 17px}}
+/* Para avisos antiguos que todavía usan SweetAlert2. */
+.swal2-container{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.swal2-popup{border-radius:16px!important;font-family:system-ui,-apple-system,"Segoe UI",sans-serif!important;box-shadow:0 20px 65px rgba(17,39,49,.24)!important}
+.swal2-confirm{background:#2d8897!important;border-radius:8px!important}
+.swal2-close{color:#55717a!important}
