@@ -182,7 +182,7 @@ $menos_vendidos = $conn->query($sql_bottom);
                         <th>ID Venta</th>
                         <th>Fecha</th>
                         <th>ID Cliente</th>
-                        <th>Vendedor</th>
+                        <th>Usuario comprador</th>
                         <th>Método Pago</th>
                         <th>Total</th>
                         <th>Acciones</th>
