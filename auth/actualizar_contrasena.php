@@ -73,8 +73,10 @@ try {
     } catch (Throwable $e) {
         error_log('Error al auditar recuperación: ' . $e->getMessage());
     }
-    // Invalidar cualquier sesión del navegador actual, sin revelar credenciales.
-    unset($_SESSION['csrf_token']);
+    // La contraseña cambió; cerrar la sesión actual para exigir autenticación
+    // con la clave nueva y evitar reutilizar un token de sesión anterior.
+    $_SESSION = [];
+    session_regenerate_id(true);
     header('Location: iniciar_sesion.php?reset=1', true, 303);
     exit;
 } catch (DomainException $e) {
